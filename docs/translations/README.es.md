@@ -112,6 +112,8 @@ Más detalles (en inglés): [guía de uso](../USAGE.md).
 
 Esta herramienta se comparte **tal cual** y probablemente no se mejorará. La hice para limpiar mi propia caja fuerte y preferí compartirla abiertamente en lugar de guardarla para mí. Espero que te ahorre el tiempo y los tokens de crear lo mismo y, sobre todo, las horas de fusionar cientos de entradas a mano.
 
-Puede que las issues y pull requests no reciban respuesta. Los forks son bienvenidos: el código es de dominio público ([Unlicense](../../LICENSE)), y [AGENTS.md](../../AGENTS.md) lo explica a ti y a los asistentes de programación con IA.
+Probada a mano solo en Windows. Los ejecutables de macOS y Linux se compilan y pasan las pruebas automáticas, pero no se han probado a mano.
+
+Las issues abiertas son mi propia lista de cosas pendientes. Puede que las issues y pull requests de otras personas no reciban respuesta. Los forks son bienvenidos: el código es de dominio público ([Unlicense](../../LICENSE)), y [AGENTS.md](../../AGENTS.md) lo explica a ti y a los asistentes de programación con IA.
 
 Sin relación con Bitwarden, Inc. "Bitwarden" es una marca de Bitwarden, Inc.

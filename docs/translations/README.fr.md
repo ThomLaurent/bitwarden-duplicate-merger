@@ -112,6 +112,8 @@ Détails (en anglais) : [guide d'utilisation](../USAGE.md).
 
 Cet outil est partagé **tel quel** et ne sera probablement pas amélioré. Je l'ai fait pour nettoyer mon propre coffre, et j'ai préféré le partager ouvertement plutôt que le garder pour moi. J'espère qu'il t'évitera le temps et les tokens nécessaires pour construire la même chose, et surtout les heures à fusionner des centaines d'identifiants à la main.
 
-Les issues et pull requests risquent de rester sans réponse. Les forks sont les bienvenus : le code est dans le domaine public ([Unlicense](../../LICENSE)), et [AGENTS.md](../../AGENTS.md) l'explique à toi comme aux assistants de code IA.
+Testé à la main sous Windows uniquement. Les exécutables macOS et Linux sont construits et passent les tests automatiques, mais n'ont pas été essayés à la main.
+
+Les issues ouvertes sont ma propre liste de choses à faire plus tard. Les issues et pull requests des autres risquent de rester sans réponse. Les forks sont les bienvenus : le code est dans le domaine public ([Unlicense](../../LICENSE)), et [AGENTS.md](../../AGENTS.md) l'explique à toi comme aux assistants de code IA.
 
 Projet sans lien avec Bitwarden, Inc. « Bitwarden » est une marque de Bitwarden, Inc.

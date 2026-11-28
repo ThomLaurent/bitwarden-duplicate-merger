@@ -115,6 +115,8 @@ More: [usage guide](docs/USAGE.md) (review, rule, options, undo, troubleshooting
 
 This tool is shared **as is** and will probably not be improved. I built it to clean my own vault, and I thought it better to share it openly than to keep it to myself. I hope it saves you the time and tokens of building the same thing, and above all the hours of merging hundreds of logins by hand.
 
-Issues and pull requests may not get an answer. Forks are welcome: the code is in the public domain ([Unlicense](LICENSE)), and [AGENTS.md](AGENTS.md) explains it to you and to AI coding assistants.
+Tested by hand on Windows only. The macOS and Linux executables are built and pass the automated tests, but have not been tried by hand.
+
+The open issues are my own list of things to do later. Issues and pull requests from others may not get an answer. Forks are welcome: the code is in the public domain ([Unlicense](LICENSE)), and [AGENTS.md](AGENTS.md) explains it to you and to AI coding assistants.
 
 Not affiliated with Bitwarden, Inc. "Bitwarden" is a trademark of Bitwarden, Inc.

@@ -112,6 +112,8 @@ Mehr (auf Englisch): [Benutzerhandbuch](../USAGE.md).
 
 Dieses Tool wird **so wie es ist** geteilt und wird wahrscheinlich nicht weiterentwickelt. Ich habe es gebaut, um meinen eigenen Tresor aufzuräumen, und wollte es lieber offen teilen als für mich behalten. Ich hoffe, es erspart dir Zeit und Tokens für einen Nachbau und vor allem die Stunden, Hunderte von Einträgen von Hand zusammenzuführen.
 
-Issues und Pull Requests bleiben möglicherweise unbeantwortet. Forks sind willkommen: Der Code ist gemeinfrei ([Unlicense](../../LICENSE)), und [AGENTS.md](../../AGENTS.md) erklärt ihn dir und KI-Programmierassistenten.
+Nur unter Windows von Hand getestet. Die ausführbaren Dateien für macOS und Linux werden gebaut und bestehen die automatischen Tests, wurden aber nicht von Hand ausprobiert.
+
+Die offenen Issues sind meine eigene Liste für später. Issues und Pull Requests von anderen bleiben möglicherweise unbeantwortet. Forks sind willkommen: Der Code ist gemeinfrei ([Unlicense](../../LICENSE)), und [AGENTS.md](../../AGENTS.md) erklärt ihn dir und KI-Programmierassistenten.
 
 Nicht mit Bitwarden, Inc. verbunden. "Bitwarden" ist eine Marke von Bitwarden, Inc.

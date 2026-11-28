@@ -112,6 +112,8 @@ gh attestation verify bw-dedupe-windows-x64.exe --repo ThomLaurent/bitwarden-dup
 
 本工具**按原样**分享，之后大概率不会再改进。我写它是为了清理自己的密码库，觉得公开分享比自己留着更好。希望它能帮你省下重新开发所需的时间和 token，更重要的是，省下手动合并几百个登录项的时间。
 
-Issue 和 Pull Request 可能得不到回复。欢迎 fork：代码属于公有领域（[Unlicense](../../LICENSE)），[AGENTS.md](../../AGENTS.md) 为你和 AI 编程助手说明了代码结构。
+仅在 Windows 上手动测试过。macOS 和 Linux 的可执行文件会构建并通过自动化测试，但还没有人手动试过。
+
+打开的 Issue 是我自己的待办清单。其他人提交的 Issue 和 Pull Request 可能得不到回复。欢迎 fork：代码属于公有领域（[Unlicense](../../LICENSE)），[AGENTS.md](../../AGENTS.md) 为你和 AI 编程助手说明了代码结构。
 
 本项目与 Bitwarden, Inc. 无关。"Bitwarden" 是 Bitwarden, Inc. 的商标。
