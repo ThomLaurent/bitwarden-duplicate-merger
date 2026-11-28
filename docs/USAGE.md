@@ -1,5 +1,7 @@
 # Usage guide
 
+Every situation, with screenshots and diagrams: [use cases](USE_CASES.md).
+
 ## Start
 
 Step-by-step instructions for Windows, macOS and Linux are in the [README](../README.md#quick-start).
