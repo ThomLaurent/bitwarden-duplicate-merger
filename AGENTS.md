@@ -25,7 +25,7 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 | `tests/` | `unittest` suite, `fake_bw.py` (stand-in CLI over a JSON file), `demo_vault.py` (writes the demo vault to a file). |
 | `docs/translations/` | Translated READMEs. |
 | `tools/screenshots.cjs` | Regenerates `docs/screenshots/` with Playwright. |
-| `tools/use_cases_server.py`, `tools/use-cases.cjs` | Demo with extra cases, and the screenshots of `docs/USE_CASES.md`. |
+| `tools/use-cases.cjs` | Regenerates the screenshots of `docs/USE_CASES.md` from the demo. |
 | `packaging/bw-dedupe.spec` | PyInstaller spec for the standalone executables. |
 | `.github/workflows/` | `tests.yml` (CI), `release.yml` (executables on `v*` tags, with build attestations). |
 
@@ -61,7 +61,7 @@ Test an executable without a release: Actions, `release`, Run workflow. It build
 
 Screenshots: a release refreshes `docs/screenshots/` and commits them to `main`. By hand: start the tool with `--demo --no-browser`, then `node tools/screenshots.cjs <printed url> docs/screenshots` (needs `playwright`). The demo badge is hidden in screenshots.
 
-Use cases (`docs/USE_CASES.md`): `python tools/use_cases_server.py <folder> <port>`, then `node tools/use-cases.cjs <printed url> <png dir> <folder>`, and convert the PNGs to WebP at 75% into `docs/use-cases/`.
+Use cases (`docs/USE_CASES.md`): start the tool with `--demo --no-browser`, then `node tools/use-cases.cjs <printed url> <png dir>`, and convert the PNGs to WebP at 75% into `docs/use-cases/`.
 
 Refresh the Public Suffix List: download https://publicsuffix.org/list/public_suffix_list.dat over `bwdedupe/public_suffix_list.dat`.
 

@@ -1,7 +1,7 @@
 # Use cases
 
 Every situation a user meets in the tool, with a screenshot of that state and a diagram of what happens.
-Screenshots come from the demo vault plus a few extra made-up items (`tools/use_cases_server.py`), regenerated with `tools/use-cases.cjs`.
+Screenshots come from the demo vault (`--demo`), which holds every case below, regenerated with `tools/use-cases.cjs`.
 
 Full behavior: [USAGE.md](USAGE.md).
 
@@ -282,7 +282,7 @@ What differs from the rule, what was not applied, merges applied as suggested, a
 
 ### 18. Item changed in the vault since your review
 
-`spotify.com` was validated, then one item was edited on another device. At apply time the revision dates differ: the group is skipped and comes back as **changed in vault**. Review it again and validate.
+`spotify.com` was validated, then one item was edited on another device (the demo does this after its first sync). At apply time the revision dates differ: the group is skipped and comes back as **changed in vault**. Review it again and validate.
 
 ```mermaid
 flowchart LR

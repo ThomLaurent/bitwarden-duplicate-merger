@@ -1,10 +1,10 @@
 // Screenshots for docs/USE_CASES.md (PNG, converted to WebP for the repo).
-// Usage: python tools/use_cases_server.py <folder> <port>, then
-//        node tools/use-cases.cjs <printed url> <output dir> <folder>
+// Usage: python bw_dedupe.py --demo --no-browser, then
+//        node tools/use-cases.cjs <printed url> <output dir>
 const { chromium } = require("playwright");
 const fs = require("fs");
 (async () => {
-const [url, out, runDir] = process.argv.slice(2);
+const [url, out] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2, colorScheme: "light" });
@@ -71,8 +71,6 @@ await page.click('.tabs button:has-text("Review")'); await filter("All");
 for (const name of ["amazon.fr", "github.com", "dropbox.com", "spotify.com", "linkedin.com"]) {
   await row(name); await validateBtn(); await page.waitForTimeout(250);
 }
-fs.writeFileSync(`${runDir}/touch`, "sp-2");
-await page.waitForTimeout(800);
 await page.click('button:has-text("Apply validated")');
 await page.waitForSelector(".modal"); await shot("18-apply-dialog");
 await page.uncheck(".modal input[type=checkbox]");

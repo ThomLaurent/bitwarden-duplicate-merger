@@ -70,6 +70,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(kinds, {
             "amazon.fr": "rule", "github.com": "rule", "netflix.com": "rule", "dropbox.com": "rule",
             "reddit.com": "rule", "steampowered.com": "conflict", "google.com": "skipped",
+            "live.com": "conflict", "assur-demo.fr": "skipped", "spotify.com": "rule", "linkedin.com": "rule",
         })
         amazon = groups["amazon.fr"]["decision"]
         self.assertEqual(amazon["keep"], "amz-1")
@@ -182,6 +183,22 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(s.data["runs"][-1]["counts"]["stale"], 0)
         self.assertTrue(next(i for i in s.bw.vault.items if i["id"] == "nf-2").get("deletedDate"))
         self.assertFalse(any(i.get("deletedDate") for i in demo_vault.ITEMS))
+
+    def test_demo_shows_stale_and_failed_groups(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        s = Session(DemoBw(), folder / "work.json", folder / "reports")
+        s.open()
+        ids = []
+        for domain in ("spotify.com", "linkedin.com", "netflix.com"):
+            g = next(g for g in s.groups if g["domain"] == domain)
+            s.update_group(g["id"], g["decision"], "validated")
+            ids.append(g["id"])
+        s.start_apply(ids, True)
+        while s.progress["running"]:
+            time.sleep(0.05)
+        status = {g["domain"]: g["status"] for g in s.groups if g["id"] in ids}
+        self.assertEqual(status, {"spotify.com": "stale", "linkedin.com": "failed", "netflix.com": "applied"})
 
 
 def bw_zip(name="bw") -> bytes:

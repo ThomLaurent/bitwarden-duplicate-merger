@@ -62,6 +62,21 @@ ITEMS = [
     login("router", "Router", "admin", "demo-pw-router", ["http://192.168.1.1"], "2020-01-01"),
     login("multi", "Shared login", "jane", "demo-pw-multi", ["https://a.example.com", "https://b.example.org"],
           "2020-01-01"),
+    login("tw-1", "Twitch", "jane_plays", "demo-pw-twitch", ["https://www.twitch.tv/login"], "2024-04-04"),
+    login("tw-2", "Twitch alt", "jane_streams", "demo-pw-twitch", ["https://twitch.tv"], "2023-04-04"),
+    login("ms-1", "Microsoft", JANE, "demo-pw-ms", ["https://login.live.com"], "2025-06-01", totp="demo-totp-ms-new"),
+    login("ms-2", "Outlook", JANE, "demo-pw-ms", ["https://outlook.live.com"], "2022-06-01", totp="demo-totp-ms-old"),
+    login("ins-1", "Insurance", JANE, "demo-pw-ins", ["https://espace.assur-demo.fr"], "2024-09-09",
+          attachments=[{"id": "a1", "fileName": "contract.pdf", "size": "1000"}]),
+    login("ins-2", "Insurance (old)", JANE, "demo-pw-ins", ["https://www.assur-demo.fr"], "2021-09-09",
+          attachments=[{"id": "a2", "fileName": "card.jpg", "size": "1000"}]),
+    login("sp-1", "Spotify", JANE, "demo-pw-spotify", ["https://accounts.spotify.com"], "2024-02-02"),
+    login("sp-2", "spotify.com", JANE, "demo-pw-spotify", ["https://spotify.com"], "2020-02-02"),
+    login("ln-1", "LinkedIn", JANE, "demo-pw-linkedin", ["https://www.linkedin.com/login"], "2024-07-07"),
+    login("ln-2", "linkedin.com", JANE, "demo-pw-linkedin", ["https://linkedin.com"], "2019-07-07"),
+    login("wiki", "my wiki account!!", "jane", "demo-pw-wiki",
+          ["https://en.wikipedia.org/w/index.php?title=Special:UserLogin"], "2023-03-03"),
+    login("app", "Bank app", "123456789", "demo-pw-bank-app", ["androidapp://com.mybank.mobile"], "2024-05-05"),
     login("org-1", "Work Slack", JANE, "demo-pw-work", ["https://acme.slack.com"], "2024-01-01", org="org-acme"),
     login("org-2", "Slack", JANE, "demo-pw-work", ["https://app.slack.com"], "2024-01-01", org="org-acme"),
 ]
@@ -104,16 +119,32 @@ class DemoVault:
         raise ValueError(f"unsupported command: {cmd}")
 
 
+# Items the demo changes behind the user's back, to show a stale group and a failed one.
+EDITED_ELSEWHERE = "sp-2"
+EDIT_FAILS = "ln-1"
+
+
 class DemoBw(Bw):
-    """In-process `bw` for `--demo`: an unlocked vault of made-up items, changed in memory only."""
+    """In-process `bw` for `--demo`: an unlocked vault of made-up items, changed in memory only.
+
+    After the first sync, the next one finds EDITED_ELSEWHERE changed as if on another device,
+    and `bw edit` always fails on EDIT_FAILS.
+    """
 
     def __init__(self):
         super().__init__("", "demo")
         self.vault = DemoVault(copy.deepcopy(ITEMS))
+        self.syncs = 0
 
     def run(self, *args: str, stdin: str | None = None) -> str:
         if args[0] == "status":
             return json.dumps({"status": "unlocked", "userId": "demo-user"})
+        if args[0] == "sync":
+            self.syncs += 1
+            if self.syncs == 2:
+                self.edit_elsewhere(EDITED_ELSEWHERE)
+        if args[0] == "edit" and args[2] == EDIT_FAILS:
+            raise BwError(f"bw edit item {EDIT_FAILS}: Something went wrong. (simulated server error)")
         try:
             return self.vault.handle(list(args), stdin)
         except (ValueError, IndexError, KeyError) as err:
@@ -121,3 +152,9 @@ class DemoBw(Bw):
 
     def export_backup(self, path: Path) -> None:
         self.run("export", "--format", "encrypted_json", "--output", str(path))
+
+    def edit_elsewhere(self, item_id: str) -> None:
+        for i in self.vault.items:
+            if i["id"] == item_id:
+                i["revisionDate"] = now()
+                i["name"] += " (edited on phone)"

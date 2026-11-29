@@ -39,6 +39,8 @@ Once a month, the tool checks for a newer release and updates that copy the same
 
 `--demo`, or `D` when the tool offers to download `bw`, starts the tool on a made-up vault, without `bw` or a Bitwarden account: to see how it works, or to audit it. Merges change the demo vault in memory only, and the work file and reports go to a temporary folder printed at start.
 
+The demo vault holds every case in [USE_CASES.md](USE_CASES.md). It also plays two events: after the first sync, one Spotify item is changed as if on another device (the group turns stale at the next sync or apply), and `bw edit` always fails on the LinkedIn item (the group turns failed).
+
 ## Review
 
 <img src="screenshots/review-rule.png" alt="Review of a group the rule can merge: three Amazon logins, the result and the impact on the vault" width="900">
