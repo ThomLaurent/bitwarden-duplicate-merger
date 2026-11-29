@@ -27,6 +27,7 @@ import demo_vault  # noqa: E402
 from bwdedupe import bwcli, server, unlock  # noqa: E402
 from bwdedupe.demo import DemoBw  # noqa: E402
 from bwdedupe.psl import registrable_domain  # noqa: E402
+from bwdedupe.rules import default_merge, upgrade_decision  # noqa: E402
 from bwdedupe.state import Session  # noqa: E402
 from bwdedupe.vault import Bw  # noqa: E402
 
@@ -72,12 +73,13 @@ class FlowTest(unittest.TestCase):
             "reddit.com": "rule", "steampowered.com": "conflict", "google.com": "skipped",
             "live.com": "conflict", "assur-demo.fr": "skipped", "spotify.com": "rule", "linkedin.com": "rule",
         })
-        amazon = groups["amazon.fr"]["decision"]
+        amazon = groups["amazon.fr"]["decision"]["merges"][0]
         self.assertEqual(amazon["keep"], "amz-1")
         self.assertEqual(amazon["name"], "amazon.fr")
         self.assertEqual([u["uri"] for u in amazon["uris"]],
                          ["https://amazon.fr", "androidapp://com.amazon.mShop.android.shopping"])
-        self.assertEqual(groups["github.com"]["decision"]["totpFrom"], "gh-1")
+        self.assertEqual(groups["github.com"]["decision"]["merges"][0]["totpFrom"], "gh-1")
+        self.assertEqual(groups["steampowered.com"]["decision"], {"merges": [], "trash": []})
         labels = self.session().group_view(groups["steampowered.com"])["passwordLabels"]
         self.assertEqual(labels["st-1"], labels["st-3"])
         self.assertNotEqual(labels["st-1"], labels["st-2"])
@@ -88,9 +90,10 @@ class FlowTest(unittest.TestCase):
         for d in ("amazon.fr", "github.com", "dropbox.com"):
             s.update_group(groups[d]["id"], groups[d]["decision"], "validated")
         steam = groups["steampowered.com"]
-        decision = dict(steam["decision"], action="merge", keep="st-1", usernameFrom="st-1", passwordFrom="st-2",
-                        include=["st-1", "st-2"], notesFrom=[])
-        s.update_group(steam["id"], decision, "validated")
+        merge = {"include": ["st-1", "st-2"], "name": "steampowered.com", "urisFrom": ["st-1", "st-2"],
+                 "usernameFrom": "st-1", "passwordFrom": "st-1", "totpFrom": None, "notesFrom": [], "folderFrom": "st-1"}
+        s.update_group(steam["id"], {"merges": [merge], "trash": ["st-3"]}, "validated")
+        self.assertEqual(s.group(steam["id"])["decision"]["merges"][0]["keep"], "st-2")
         manual = s.create_group(["eb-1", "eb-2"])
         s.update_group(manual, s.group(manual)["decision"], "validated")
         self.assertEqual(s.rename(["bank"]), 1)
@@ -98,8 +101,9 @@ class FlowTest(unittest.TestCase):
         run = self.apply(s, [g["id"] for g in s.groups], backup=True)
         items = self.vault_items()
         trashed = {i for i, v in items.items() if v.get("deletedDate")}
-        self.assertEqual(trashed, {"amz-2", "amz-3", "gh-2", "db-2", "st-2", "eb-2"})
-        self.assertEqual(items["st-1"]["login"]["password"], "demo-pw-steam-new")
+        self.assertEqual(trashed, {"amz-2", "amz-3", "gh-2", "db-2", "st-1", "st-3", "eb-2"})
+        self.assertEqual(items["st-2"]["login"]["password"], "demo-pw-steam-old")
+        self.assertEqual(items["st-2"]["folderId"], "f-games")
         self.assertEqual(items["amz-1"]["notes"], "demo-note-prime")
         self.assertTrue(items["amz-1"]["favorite"])
         self.assertEqual(items["db-1"]["notes"], "demo-note-recovery\n\n----\n\ndemo-note-old")
@@ -141,10 +145,40 @@ class FlowTest(unittest.TestCase):
         os.environ["FAKE_DROP_PASSKEY"] = "1"
         s = self.session()
         g = self.by_domain(s)["google.com"]
-        s.update_group(g["id"], dict(g["decision"], action="merge"), "validated")
+        merge = default_merge([s.items[i] for i in g["items"]], g["domain"])
+        s.update_group(g["id"], {"merges": [merge], "trash": []}, "validated")
         run = self.apply(s, [g["id"]])
         self.assertEqual(run["results"][0]["outcome"], "failed")
         self.assertFalse(self.vault_items()["goo-2"].get("deletedDate"))
+
+    def test_several_merges_in_one_group(self):
+        s = self.session()
+        gid = s.create_group(["eb-1", "eb-2", "rd-1", "rd-2"])
+        g = s.group(gid)
+
+        def merge(ids):
+            return default_merge([s.items[i] for i in ids], "")
+        s.update_group(gid, {"merges": [merge(["eb-1", "eb-2"]), merge(["rd-1", "rd-2"])], "trash": []}, "validated")
+        run = self.apply(s, [gid])
+        self.assertEqual(run["results"][0]["outcome"], "applied")
+        self.assertEqual(len(run["results"][0]["afters"]), 2)
+        trashed = {i for i, v in self.vault_items().items() if v.get("deletedDate")}
+        self.assertEqual(trashed, {"eb-2", "rd-1"})
+        self.assertEqual(g["status"], "applied")
+
+    def test_a_login_cannot_be_in_two_merges(self):
+        s = self.session()
+        gid = s.create_group(["eb-1", "eb-2", "rd-1"])
+        merges = [default_merge([s.items[i] for i in ids], "") for ids in (["eb-1", "eb-2"], ["eb-2", "rd-1"])]
+        with self.assertRaises(Exception):
+            s.update_group(gid, {"merges": merges, "trash": []}, "validated")
+
+    def test_version_1_decisions_are_upgraded(self):
+        old = {"action": "merge", "keep": "a", "include": ["a", "b"], "name": "x", "uris": [], "usernameFrom": "a",
+               "passwordFrom": "a", "totpFrom": None, "notesFrom": []}
+        self.assertEqual(upgrade_decision(old)["merges"][0]["include"], ["a", "b"])
+        self.assertEqual(upgrade_decision(dict(old, action="ignore")), {"merges": [], "trash": []})
+        self.assertEqual(upgrade_decision(dict(old, action=None)), {"merges": [], "trash": []})
 
     def test_server_access_control(self):
         s = self.session()

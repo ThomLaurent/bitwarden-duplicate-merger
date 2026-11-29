@@ -1,14 +1,13 @@
 // UI of the duplicate merger. Every vault value is rendered with textContent, never as HTML.
 
-const MATCH = [
-  [null, "Default"], [0, "Base domain"], [1, "Host"], [2, "Starts with"], [3, "Exact"], [4, "Regular expression"], [5, "Never"],
-];
 const KIND_LABEL = { rule: "rule", conflict: "conflict", skipped: "skipped by the rule", manual: "your group", rename: "rename" };
 const STATUS_LABEL = { todo: "to review", validated: "validated", stale: "changed in vault", failed: "failed", applied: "applied" };
 const OPEN = new Set(["todo", "validated", "stale", "failed"]);
+const undecided = (g) => !g.suggestion.merges.length && ["conflict", "skipped"].includes(g.kind);
+const untouched = (d) => !d.merges.length && !d.trash.length;
 const FILTERS = [
   ["review", "To review", (g) => ["todo", "stale", "failed"].includes(g.status)],
-  ["undecided", "Undecided", (g) => OPEN.has(g.status) && g.suggestion.action === null && g.decision.action === null],
+  ["undecided", "Undecided", (g) => OPEN.has(g.status) && undecided(g) && untouched(g.decision)],
   ["validated", "Validated", (g) => g.status === "validated"],
   ["applied", "Applied", (g) => g.status === "applied"],
   ["all", "All", () => true],
@@ -17,6 +16,7 @@ const FILTERS = [
 const ui = {
   token: "", state: null, view: "review", filter: "review", query: "", selected: null,
   drafts: {}, saveTimers: {}, revealed: {}, loginQuery: "", loginScope: "free", picked: new Set(), polling: null,
+  history: {}, mode: null, closed: new Set(), dragId: null,
 };
 
 // Helpers
@@ -63,10 +63,35 @@ const groupById = (id) => ui.state.groups.find((g) => g.id === id);
 const decisionOf = (g) => ui.drafts[g.id] || g.decision;
 const date = (iso) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
 
-function labelChip(letter) {
-  if (!letter) return h("span", { class: "small" }, "none");
-  const idx = letter.charCodeAt(0) - 65;
-  return h("span", { class: `lbl c${idx % 5}` }, letter);
+const groupName = (g) => g.domain || g.decision.merges[0]?.name || item(g.items[0]).name;
+
+const ICONS = {
+  refresh: ["M20 11a8 8 0 0 0-14.9-3.9L4 9", "M4 4v5h5", "M4 13a8 8 0 0 0 14.9 3.9L20 15", "M20 20v-5h-5"],
+  power: ["M12 3v8", "M6.3 6.3a8 8 0 1 0 11.4 0"],
+  clock: ["M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17", "M12 7.5V12l3 2"],
+  check: ["m5 12.5 4.5 4.5L19 7.5"],
+  undo: ["M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"],
+  chev: ["m6 9 6 6 6-6"],
+  eye: ["M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z", "M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6"],
+  eyeoff: ["M4 4l16 16", "M9.9 5.7A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4",
+    "M6.4 7.4A16.6 16.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.6 9.6 0 0 0 4.2-.9"],
+  out: ["M18 6 6 18", "m6 6 12 12"],
+  trash: ["M4.5 6.5h15", "M9.5 6.5V4.5h5v2", "M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12"],
+  grip: ["M9 6h.01", "M15 6h.01", "M9 12h.01", "M15 12h.01", "M9 18h.01", "M15 18h.01"],
+  folder: ["M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"],
+  split: ["M12 20v-6", "M12 14 6 6", "m12 14 6-8", "M6 10V6h4", "M18 10V6h-4"],
+  neq: ["M5 9h14", "M5 15h14", "M16 5 8 19"],
+};
+const SVG = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, ...kids) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...kids);
+  return el;
+}
+function icon(name, cls = "") {
+  return svg("svg", { class: `ico ${cls}`, viewBox: "0 0 24 24", "aria-hidden": "true" },
+    ...ICONS[name].map((d) => svg("path", { d })));
 }
 
 // Data loading
@@ -91,10 +116,10 @@ function groupsFiltered() {
   const order = { stale: 0, failed: 1, todo: 2, validated: 3, applied: 4 };
   return ui.state.groups
     .filter(test)
-    .filter((g) => !q || [g.domain, g.decision.name, ...g.items.flatMap((i) => [item(i).name, item(i).username])]
+    .filter((g) => !q || [g.domain, ...g.decision.merges.map((m) => m.name), ...g.items.flatMap((i) => [item(i).name, item(i).username])]
       .some((v) => (v || "").toLowerCase().includes(q)))
     .sort((a, b) => order[a.status] - order[b.status]
-      || (a.suggestion.action === null ? 0 : 1) - (b.suggestion.action === null ? 0 : 1)
+      || (undecided(a) ? 0 : 1) - (undecided(b) ? 0 : 1)
       || (a.domain || "").localeCompare(b.domain || ""));
 }
 
@@ -157,9 +182,10 @@ function renderTop() {
         h("i", { class: "v", style: `width:${(validated.length / total) * 100}%` })),
       `${applied} applied · ${validated.length} validated · ${s.groups.length}`),
     h("span", { class: "spacer" }),
-    h("button", { class: "btn", title: "Sync with Bitwarden and look for changes", onclick: refresh }, "Sync"),
-    h("button", { class: "btn primary", disabled: !validated.length, onclick: openApplyDialog }, `Apply validated (${validated.length})`),
-    h("button", { class: "btn ghost", onclick: quit }, "Quit"));
+    h("button", { class: "ibtn", title: "Sync with Bitwarden", "aria-label": "Sync with Bitwarden", onclick: refresh }, icon("refresh")),
+    h("button", { class: "btn primary", disabled: !validated.length, onclick: openApplyDialog }, icon("check"), "Apply ",
+      h("b", { class: "count" }, validated.length)),
+    h("button", { class: "ibtn bare", title: "Quit", "aria-label": "Quit", onclick: quit }, icon("power")));
 }
 
 function renderReview() {
@@ -184,16 +210,15 @@ function renderReview() {
 function renderRows(groups) {
   if (!groups.length) return h("div", { class: "empty" }, "No group.");
   return groups.map((g) => {
-    const d = decisionOf(g);
     const users = [...new Set(g.items.map((i) => item(i).username).filter(Boolean))];
     return h("div", {
-      class: `row ${g.id === ui.selected ? "sel" : ""}`, onclick: () => { ui.selected = g.id; render(); },
+      class: `row ${g.kind} ${g.status} ${g.id === ui.selected ? "sel" : ""}`, title: STATUS_LABEL[g.status],
+      onclick: () => { ui.selected = g.id; ui.mode = null; render(); },
     },
-    h("span", { class: `dot ${g.status}`, title: STATUS_LABEL[g.status] }),
-    h("span", { class: "t" }, d.name || g.domain),
-    h("span", { class: `tag ${g.kind}` }, g.items.length > 1 ? `${KIND_LABEL[g.kind]} · ${g.items.length}` : KIND_LABEL[g.kind]),
-    h("span", { class: "s" }, [users.join(", ") || "(no username)", g.reason ? ` · ${g.reason}` : "",
-      d.action === "ignore" ? " · leave untouched" : ""].join("")));
+    h("span", { class: "t" }, groupName(g)),
+    h("span", { class: "k" }, g.status === "validated" || g.status === "applied" ? icon("check")
+      : g.kind === "conflict" ? icon("split") : null, g.items.length),
+    h("span", { class: "s" }, users.join(", ") || "(no username)", g.reason ? ` · ${g.reason}` : ""));
   });
 }
 
@@ -202,231 +227,494 @@ function rerenderList() {
   if (rows) rows.replaceChildren(...[renderRows(groupsFiltered())].flat());
 }
 
-// Group detail
+// Group detail: logins of the group, merges drawn as a tree under the merged login
 
 function editable(g) { return OPEN.has(g.status) && !ui.state.progress?.running; }
+
+const newest = (ids) => [...ids].sort((a, b) => (item(b).revision || "").localeCompare(item(a).revision || ""));
+
+function chooseKeep(ids) {
+  const order = newest(ids);
+  return order.find((i) => item(i).passkeys) || order.find((i) => item(i).attachments) || order[0];
+}
+
+function newMerge(g, ids) {
+  const order = newest(ids);
+  const keep = chooseKeep(ids);
+  const notes = [];
+  const seen = new Set();
+  for (const i of [keep, ...order.filter((x) => x !== keep)]) {
+    const label = g.notesLabels[i];
+    if (label && !seen.has(label)) { seen.add(label); notes.push(i); }
+  }
+  return {
+    keep, include: g.items.filter((i) => ids.includes(i)), name: g.domain || item(keep).name, urisFrom: [...ids], uris: [],
+    usernameFrom: keep, passwordFrom: keep, totpFrom: g.totpLabels[keep] ? keep : order.find((i) => g.totpLabels[i]) || null,
+    notesFrom: notes, folderFrom: item(keep).folder ? keep : order.find((i) => item(i).folder) || null,
+  };
+}
+
+// Keep each merge consistent after logins move in or out of it.
+function settle(g, d) {
+  const minimum = g.kind === "rename" ? 1 : 2;
+  d.merges = d.merges.filter((m) => m.done || m.include.length >= minimum);
+  for (const m of d.merges) {
+    if (m.done) continue;
+    m.include = g.items.filter((i) => m.include.includes(i));
+    const inc = (i) => m.include.includes(i);
+    const top = newest(m.include)[0];
+    m.keep = chooseKeep(m.include);
+    if (!inc(m.usernameFrom)) m.usernameFrom = top;
+    if (!inc(m.passwordFrom)) m.passwordFrom = top;
+    if (m.totpFrom && !inc(m.totpFrom)) m.totpFrom = null;
+    if (m.folderFrom && !inc(m.folderFrom)) m.folderFrom = null;
+    m.notesFrom = m.notesFrom.filter(inc);
+    if (m.urisFrom) {
+      m.urisFrom = m.urisFrom.filter(inc);
+      if (!m.urisFrom.length) m.urisFrom = [...m.include];
+    }
+  }
+  const merged = new Set(d.merges.flatMap((m) => m.include));
+  d.trash = d.trash.filter((i) => !merged.has(i));
+}
+
+const mergeOf = (d, id) => d.merges.find((m) => m.include.includes(id));
+
+function takeOut(d, id) {
+  for (const m of d.merges) if (!m.done) m.include = m.include.filter((i) => i !== id);
+}
+
+function addTo(d, m, id) {
+  if (m.include.includes(id)) return;
+  takeOut(d, id);
+  m.include.push(id);
+  if (m.urisFrom) m.urisFrom.push(id);
+}
+
+function mergeWith(g, d, id, targetId) {
+  const target = mergeOf(d, targetId);
+  if (target) { addTo(d, target, id); return; }
+  takeOut(d, id);
+  d.merges.push(newMerge(g, [targetId, id]));
+}
+
+function ruleUris(g, ids) {
+  const items = ids.map(item);
+  const domain = g.domain || "";
+  const schemes = new Set(items.flatMap((i) => i.uris.filter((u) => u.domain).map((u) => u.scheme)));
+  const scheme = schemes.size === 1 && schemes.has("http") ? "http" : "https";
+  const others = [...new Set(items.flatMap((i) => i.uris.map((u) => u.domain)).filter((x) => x && x !== domain))].sort();
+  const hasMain = items.some((i) => i.uris.some((u) => u.domain === domain));
+  const out = [...(hasMain && domain ? [domain] : []), ...others].map((x) => `${scheme}://${x}`);
+  for (const i of items) for (const u of i.uris) if (!u.domain && !out.includes(u.uri)) out.push(u.uri);
+  return out;
+}
+
+const resultUris = (g, m) => (m.urisFrom ? ruleUris(g, m.urisFrom) : m.uris.map((u) => u.uri));
+
+function shortUri(uri) {
+  const match = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)(.*)$/i.exec(uri || "");
+  if (!match) return [uri || "", ""];
+  return [match[1], match[2] === "/" ? "" : match[2]];
+}
 
 function renderGroup(g) {
   const d = decisionOf(g);
   const canEdit = editable(g);
-  const head = h("div", { class: "head" },
-    h("h2", {}, g.domain || d.name),
-    h("span", { class: `tag ${g.kind}` }, KIND_LABEL[g.kind]),
-    h("span", { class: `tag ${g.status}` }, STATUS_LABEL[g.status]),
-    g.reason ? h("span", { class: "small" }, g.reason) : null);
+  const mode = ui.mode && ui.mode.gid === g.id ? ui.mode : null;
+  const reasonTag = g.reason ? h("span", { class: `kind ${g.kind}` }, g.kind === "conflict" ? icon("split") : null, g.reason) : null;
+  const head = h("div", { class: "ghead" },
+    h("h2", {}, g.domain || groupName(g)),
+    g.kind === "manual" || g.kind === "rename" ? h("span", { class: "tag" }, KIND_LABEL[g.kind]) : null,
+    reasonTag,
+    g.status !== "todo" ? h("span", { class: `tag ${g.status}` }, STATUS_LABEL[g.status]) : null);
   const notes = [];
   if (g.note) notes.push(h("div", { class: g.status === "failed" ? "note err" : "note" }, g.note));
   if (g.status === "applied") {
     notes.push(h("div", { class: "note info" }, "Applied. ",
       g.runId ? h("a", { class: "link", onclick: () => openReport(g.runId) }, "Open the report of this run") : null));
-    return h("div", {}, head, notes);
-  }
-  if (g.suggestion.action === null && g.decision.action === null && g.kind !== "manual") {
-    notes.push(h("div", { class: "note" }, "The rule cannot decide this group: compare the items, "
-      + "pick what the result should keep, then merge or leave untouched."));
   }
 
-  const actionSeg = h("div", { class: "seg" },
-    h("button", { class: d.action === "merge" ? "on" : "", disabled: !canEdit, onclick: () => edit(g, (x) => { x.action = "merge"; }) },
-      g.items.length > 1 ? "Merge" : "Update"),
-    h("button", { class: d.action === "ignore" ? "on" : "", disabled: !canEdit, onclick: () => edit(g, (x) => { x.action = "ignore"; }) },
-      "Leave untouched"));
+  const cols = columns(g);
+  const shell = h("div", { class: "gridshell" });
+  const wrap = h("div", { class: "gridwrap" });
+  const grid = h("div", { class: "grid", style: `--cols:${cols.map((c) => c.width).join(" ")}` });
+  grid.append(h("div", { class: "hrow" }, h("div"), h("div"),
+    cols.slice(2).map((c) => h("div", { class: c.differ ? "diff" : "" }, c.differ ? icon("neq") : null, c.label))));
 
-  const parts = [head, ...notes, h("div", {}, actionSeg), renderItems(g, d, canEdit)];
-  if (d.action === "merge") parts.push(renderResult(g, d, canEdit), renderImpact(g, d));
-  if (d.action === "ignore") parts.push(h("div", { class: "card" }, h("div", { class: "pad small" },
-    "No item of this group will be changed. Once applied, these items are no longer suggested by the rule.")));
-  parts.push(renderActions(g, d, canEdit));
-  return h("div", {}, parts);
+  const ctx = { g, d, canEdit, mode, cols };
+  const done = new Set();
+  for (const id of g.items) {
+    const m = mergeOf(d, id);
+    if (m) {
+      if (!done.has(m)) { done.add(m); grid.append(mergeBlock(ctx, m)); }
+    } else grid.append(loginRow(ctx, id, null, false));
+  }
+  wrap.append(grid);
+  shell.append(wrap);
+  const edge = () => {
+    shell.classList.toggle("scrolled", wrap.scrollLeft > 0);
+    shell.classList.toggle("more", wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 2);
+  };
+  wrap.addEventListener("scroll", edge);
+  requestAnimationFrame(edge);
+  attachPopover(wrap);
+  return h("div", { class: "group" }, head, notes, shell, renderActions(g, d, canEdit));
 }
 
-function secretCell(g, id, kind, letter) {
+// Columns: hidden when no login of the group has a value.
+function columns(g) {
+  const items = g.items.map(item);
+  const differ = (values) => new Set(values).size > 1;
+  const cols = [
+    { key: "lead", width: "112px" }, { key: "tree", width: "26px" },
+    { key: "name", label: "Login", width: "minmax(180px, 1.4fr)" },
+    { key: "user", label: "Username", width: "minmax(120px, .8fr)",
+      differ: differ(items.map((i) => (i.username || "").trim().toLowerCase())) },
+    { key: "uri", label: "Web address", width: "minmax(180px, 1.3fr)" },
+    { key: "pw", label: "Password", width: "190px", differ: differ(g.items.map((i) => g.passwordLabels[i] || "")) },
+  ];
+  if (items.some((i) => i.hasTotp)) cols.push({ key: "totp", label: "TOTP", width: "170px", differ: differ(g.items.map((i) => g.totpLabels[i] || "")) });
+  if (items.some((i) => i.notesLength)) cols.push({ key: "notes", label: "Notes", width: "170px", differ: differ(g.items.map((i) => g.notesLabels[i] || "")) });
+  if (items.some((i) => i.folder)) cols.push({ key: "folder", label: "Folder", width: "120px" });
+  if (items.some((i) => i.fields.length || i.attachments || i.passkeys || i.favorite || i.reprompt)) {
+    cols.push({ key: "other", label: "Other", width: "minmax(160px, 1fr)" });
+  }
+  return cols;
+}
+
+function change(g, fn) {
+  const d = clone(decisionOf(g));
+  (ui.history[g.id] ||= []).push(clone(d));
+  fn(d);
+  settle(g, d);
+  ui.mode = null;
+  ui.drafts[g.id] = d;
+  if (g.status === "validated") g.status = "todo";
+  render();
+  clearTimeout(ui.saveTimers[g.id]);
+  ui.saveTimers[g.id] = setTimeout(() => save(g, "todo", true), 400);
+}
+
+function undo(g) {
+  const past = ui.history[g.id];
+  if (!past?.length) return;
+  ui.drafts[g.id] = past.pop();
+  ui.mode = null;
+  if (g.status === "validated") g.status = "todo";
+  render();
+  clearTimeout(ui.saveTimers[g.id]);
+  ui.saveTimers[g.id] = setTimeout(() => save(g, "todo", true), 400);
+}
+
+function rowState(mode, key) {
+  if (!mode) return "";
+  return mode.anchor === key ? " anchor" : mode.chosen.has(key) ? " chosen" : " selectable";
+}
+
+function toggleChosen(key) {
+  ui.mode.chosen.has(key) ? ui.mode.chosen.delete(key) : ui.mode.chosen.add(key);
+  render();
+}
+
+function mergeKey(m) { return `m:${m.include[0]}`; }
+
+function confirmMerge(ctx) {
+  const { g, d, mode } = ctx;
+  const keys = [mode.anchor, ...mode.chosen];
+  change(g, (x) => {
+    const merges = keys.filter((k) => k.startsWith("m:")).map((k) => mergeOf(x, k.slice(2))).filter(Boolean);
+    const logins = keys.filter((k) => !k.startsWith("m:"));
+    const target = merges[0];
+    if (target) {
+      for (const m of merges.slice(1)) for (const id of [...m.include]) addTo(x, target, id);
+      for (const id of logins) addTo(x, target, id);
+    } else {
+      x.trash = x.trash.filter((i) => !logins.includes(i));
+      x.merges.push(newMerge(g, logins));
+    }
+  });
+  void d;
+}
+
+function mergeButton(ctx, key) {
+  const on = ctx.mode && ctx.mode.anchor === key;
+  if (on) {
+    return [
+      h("button", { class: "mpill on", disabled: !ctx.mode.chosen.size, title: "Merge the checked logins",
+        onclick: (e) => { e.stopPropagation(); confirmMerge(ctx); } }, "Merge"),
+      h("button", { class: "act cancel", title: "Cancel (Esc)", "aria-label": "Cancel",
+        onclick: (e) => { e.stopPropagation(); ui.mode = null; render(); } }, icon("out")),
+    ];
+  }
+  return [h("button", { class: "mpill", title: "Merge with other logins",
+    onclick: (e) => { e.stopPropagation(); ui.mode = { gid: ctx.g.id, anchor: key, chosen: new Set() }; render(); } }, "Merge")];
+}
+
+function chooser(key, on) {
+  return h("button", { class: `choose ${on ? "on" : ""}`, title: on ? "Remove from this merge" : "Add to this merge",
+    onclick: (e) => { e.stopPropagation(); toggleChosen(key); } }, icon("check"));
+}
+
+function dragHandle(ctx, row, id) {
+  const grip = h("span", { class: "grip", title: "Drag onto another login to merge" }, icon("grip"));
+  grip.addEventListener("mousedown", () => { row.draggable = true; });
+  grip.addEventListener("mouseup", () => { row.draggable = false; });
+  row.addEventListener("dragstart", (e) => { ui.dragId = id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", id); });
+  row.addEventListener("dragend", () => { ui.dragId = null; row.draggable = false; });
+  return grip;
+}
+
+function dropTarget(row, onDrop) {
+  row.addEventListener("dragover", (e) => { if (!ui.dragId) return; e.preventDefault(); row.classList.add("drop"); });
+  row.addEventListener("dragleave", () => row.classList.remove("drop"));
+  row.addEventListener("drop", (e) => {
+    e.preventDefault();
+    row.classList.remove("drop");
+    const id = ui.dragId;
+    ui.dragId = null;
+    if (id) onDrop(id);
+  });
+}
+
+function loginRow(ctx, id, m, last) {
+  const { g, d, canEdit, mode } = ctx;
+  const it = item(id);
+  const trashed = !m && d.trash.includes(id);
+  const row = h("div", { class: `r${m ? ` kid${last ? " last" : ""}` : ""}${trashed ? " trashed" : ""}${m ? "" : rowState(mode, id)}` });
+  const lead = h("div", { class: "c lead" });
+  if (canEdit && !m && !mode) {
+    lead.append(dragHandle(ctx, row, id));
+    dropTarget(row, (src) => { if (src !== id) change(g, (x) => mergeWith(g, x, src, id)); });
+  } else lead.append(h("span", { class: "grip" }));
+  if (canEdit && m && !m.done) {
+    lead.append(h("button", { class: "act x", title: "Take out of this merge: left untouched", "aria-label": "Take out",
+      onclick: () => change(g, (x) => takeOut(x, id)) }, icon("out")));
+  } else if (canEdit && !m) {
+    if (mode && mode.anchor !== id) {
+      lead.append(chooser(id, mode.chosen.has(id)));
+      row.addEventListener("click", () => toggleChosen(id));
+    } else {
+      lead.append(...mergeButton(ctx, id));
+      if (!mode) {
+        lead.append(trashed
+          ? h("button", { class: "act t", title: "Keep this login", "aria-label": "Keep", onclick: () => change(g, (x) => { x.trash = x.trash.filter((i) => i !== id); }) }, icon("undo"))
+          : h("button", { class: "act t", title: "Move to the trash", "aria-label": "Move to the trash", onclick: () => change(g, (x) => { x.trash.push(id); }) }, icon("trash")));
+      }
+    }
+  }
+  const tree = h("div", { class: "c tree" });
+  if (m) {
+    tree.append(svg("svg", { class: "trunk", viewBox: "0 0 26 100", preserveAspectRatio: "none", "aria-hidden": "true" },
+      svg("line", { x1: "11.5", y1: "0", x2: "11.5", y2: "100", "vector-effect": "non-scaling-stroke" })));
+    tree.append(svg("svg", { class: "branch", viewBox: "0 0 30 12", "aria-hidden": "true" }, svg("path", { d: "M11.5 0 Q11.5 10.5 22 10.5 H30" })));
+  }
+  row.append(lead, tree);
+
+  const canPick = canEdit && m && !m.done && !mode;
+  const differ = (key, values) => new Set(values).size > 1;
+  const membersOf = m ? m.include : [];
+  function cell(key, content, pick) {
+    const c = h("div", { class: `c flex ${key}` });
+    if (pick) {
+      const on = pick.on;
+      c.classList.add("pickable");
+      if (!on) c.classList.add("unpicked");
+      c.append(h("button", { class: `pick ${on ? "on" : ""}`, title: on ? "Used in the merged login" : "Use in the merged login",
+        tabindex: "-1" }, icon("check")));
+      c.addEventListener("click", () => change(g, (x) => pick.apply(mergeOf(x, id))));
+    } else if (["uri", "pw", "totp", "notes", "folder", "user"].includes(key)) c.append(h("span", { class: "slot" }));
+    c.append(...[content].flat().filter(Boolean));
+    return c;
+  }
+  const single = (field, values, allowNone) => canPick && differ(field, values) ? {
+    on: m[field] === id,
+    apply: (x) => { x[field] = x[field] === id && allowNone ? null : id; },
+  } : null;
+  const multi = (field, values) => canPick && differ(field, values) ? {
+    on: (m[field] || []).includes(id),
+    apply: (x) => { x[field] = x[field].includes(id) ? x[field].filter((i) => i !== id) : [...x[field], id]; },
+  } : null;
+
+  for (const col of ctx.cols.slice(2)) {
+    if (col.key === "name") {
+      row.append(h("div", { class: "c" }, h("span", { class: "nmwrap" },
+        h("span", { class: "nm cell-txt" }, it.name),
+        h("span", { class: "mod", title: "Last modified" }, icon("clock"), date(it.revision)))));
+    } else if (col.key === "user") {
+      row.append(cell("user", h("span", { class: `cell-txt ${col.differ ? "" : "same"}` }, it.username || "(none)"),
+        single("usernameFrom", membersOf.map((i) => (item(i).username || "").trim().toLowerCase()))));
+    } else if (col.key === "uri") {
+      const [hostPart, path] = shortUri(it.uris[0]?.uri);
+      const full = it.uris.map((u) => u.uri).join("\n");
+      const txt = h("span", { class: "cell-txt", "data-full": it.uris.length > 1 || path ? full : null }, hostPart || "(none)",
+        path ? h("em", {}, path) : null);
+      row.append(cell("uri", [txt, it.uris.length > 1 ? h("em", { class: "same" }, ` +${it.uris.length - 1}`) : null],
+        m && !m.urisFrom ? null : multi("urisFrom", membersOf.map((i) => item(i).uris.map((u) => u.domain || u.uri).join()))));
+    } else if (col.key === "pw") {
+      row.append(cell("pw", secretChip(g, id, "password", g.passwordLabels[id]),
+        single("passwordFrom", membersOf.map((i) => g.passwordLabels[i]))));
+    } else if (col.key === "totp") {
+      row.append(cell("totp", g.totpLabels[id] ? secretChip(g, id, "totp", g.totpLabels[id]) : h("span", { class: "same" }, "none"),
+        single("totpFrom", membersOf.map((i) => g.totpLabels[i] || ""), true)));
+    } else if (col.key === "notes") {
+      row.append(cell("notes", g.notesLabels[id] ? secretChip(g, id, "notes", g.notesLabels[id]) : h("span", { class: "same" }, "none"),
+        g.notesLabels[id] ? multi("notesFrom", membersOf.map((i) => g.notesLabels[i] || "")) : null));
+    } else if (col.key === "folder") {
+      row.append(cell("folder", it.folder ? folderTag(it.folder) : h("span", { class: "same" }, "none"),
+        single("folderFrom", membersOf.map((i) => item(i).folder || ""), true)));
+    } else if (col.key === "other") {
+      const willTrash = trashed || (m && m.keep !== id);
+      row.append(h("div", { class: "c" }, h("span", { class: "cell-txt other" }, otherBits(it, willTrash))));
+    }
+  }
+  return row;
+}
+
+function otherBits(it, willTrash) {
+  const bits = [];
+  if (it.passkeys) bits.push(h("span", { class: willTrash ? "risk" : "" }, "passkey"));
+  if (it.attachments) bits.push(h("span", { class: willTrash ? "risk" : "" }, `${it.attachments} attachment(s)`));
+  for (const f of it.fields) bits.push(h("span", {}, `field: ${f}`));
+  if (it.favorite) bits.push(h("span", {}, "favorite"));
+  if (it.reprompt) bits.push(h("span", {}, "re-prompt"));
+  return bits.flatMap((b, i) => (i ? [" · ", b] : [b]));
+}
+
+const folderTag = (name) => h("span", { class: "tagf" }, icon("folder"), name);
+
+function secretChip(g, id, kind, letter) {
   const key = `${id}:${kind}`;
   const shown = ui.revealed[key];
-  if (!letter) return h("span", { class: "small" }, "none");
-  return h("span", { class: "secret" }, labelChip(letter),
-    shown !== undefined ? h("span", { class: "revealed" }, shown) : null,
+  const color = letter ? (letter.charCodeAt(0) - 65) % 6 : 0;
+  const text = shown !== undefined ? (kind === "notes" ? shown.split("\n")[0] : shown) : "••••••••";
+  return h("span", { class: `chip-s ${shown !== undefined ? "open" : ""}` },
+    h("i", { class: `sw s${color}` }),
+    h("span", { class: "cell-txt", "data-full": shown !== undefined && kind === "notes" ? shown : null }, text),
     h("button", {
-      class: "btn icon", title: shown !== undefined ? "Hide" : "Reveal",
-      onclick: async () => {
+      class: "eye", title: shown !== undefined ? "Hide" : "Show", "aria-label": shown !== undefined ? "Hide" : "Show",
+      onclick: async (e) => {
+        e.stopPropagation();
         if (shown !== undefined) { delete ui.revealed[key]; render(); return; }
         try {
           ui.revealed[key] = (await api(`/api/secret?item=${encodeURIComponent(id)}&kind=${kind}`)).value;
           render();
         } catch (err) { toast(err.message); }
       },
-    }, shown !== undefined ? "hide" : "show"));
+    }, icon(shown !== undefined ? "eyeoff" : "eye")));
 }
 
-function renderItems(g, d, canEdit) {
-  const rows = g.items.map((id) => {
-    const it = item(id);
-    const inMerge = d.action === "merge" && d.include.includes(id);
-    const role = d.action !== "merge" ? "untouched" : !inMerge ? "untouched" : id === d.keep ? "kept" : "trash";
-    const roleText = { kept: "kept", trash: "to trash", untouched: "untouched" }[role];
-    const badges = [
-      it.folder ? h("span", { class: "tag" }, `folder: ${it.folder}`) : null,
-      it.favorite ? h("span", { class: "tag" }, "favorite") : null,
-      it.reprompt ? h("span", { class: "tag" }, "re-prompt") : null,
-      it.attachments ? h("span", { class: `tag ${role === "trash" ? "failed" : ""}` }, `${it.attachments} attachment(s)`) : null,
-      it.passkeys ? h("span", { class: "tag skipped" }, "passkey") : null,
-      ...(it.fields || []).map((f) => h("span", { class: "tag" }, `field: ${f}`)),
-    ];
-    return h("tr", { class: inMerge || d.action !== "merge" ? "" : "out" },
-      h("td", { class: "ctl" }, h("input", {
-        type: "radio", name: `keep-${g.id}`, title: "Keep this item", checked: d.keep === id,
-        disabled: !canEdit || d.action !== "merge" || it.missing,
-        onchange: () => edit(g, (x) => { x.keep = id; if (!x.include.includes(id)) x.include.push(id); }),
-      })),
-      h("td", { class: "ctl" }, h("input", {
-        type: "checkbox", title: "Part of the merge (unchecked: left untouched)", checked: inMerge,
-        disabled: !canEdit || d.action !== "merge" || id === d.keep || it.missing,
-        onchange: (e) => edit(g, (x) => setIncluded(g, x, id, e.target.checked)),
-      })),
-      h("td", {}, h("div", { class: `role ${role}` }, roleText), h("div", {}, it.name), h("div", { class: "small" }, `modified ${date(it.revision)}`)),
-      h("td", {}, it.username || h("span", { class: "small" }, "(none)")),
-      h("td", { class: "uris" }, it.uris.length ? it.uris.map((u) => h("div", {}, u.uri)) : h("span", { class: "small" }, "(none)")),
-      h("td", {}, secretCell(g, id, "password", g.passwordLabels[id])),
-      h("td", {}, secretCell(g, id, "totp", g.totpLabels[id])),
-      h("td", {}, it.notesLength ? secretCell(g, id, "notes", g.notesLabels[id]) : h("span", { class: "small" }, "none")),
-      h("td", {}, h("div", { class: "badges" }, badges)),
-      h("td", { class: "ctl" }, canEdit ? h("button", {
-        class: "btn icon", title: "Take out of this group (never grouped automatically again)",
-        onclick: () => removeItem(g, id),
-      }, "✕") : null));
+function mergeBlock(ctx, m) {
+  const { g, canEdit, mode } = ctx;
+  const key = mergeKey(m);
+  const closed = ui.closed.has(`${g.id}:${key}`);
+  const block = h("div", { class: `merge${closed ? " closed" : ""}${m.done ? " done" : ""}` });
+  const head = h("div", { class: `r head${rowState(mode, key)}` });
+  if (canEdit && !m.done && !mode) dropTarget(head, (src) => change(g, (x) => addTo(x, mergeOf(x, m.include[0]), src)));
+  const lead = h("div", { class: "c lead" }, h("span", { class: "grip" }),
+    h("button", { class: "act fold", title: closed ? "Expand" : "Collapse", "aria-label": closed ? "Expand" : "Collapse",
+      onclick: (e) => { e.stopPropagation(); closed ? ui.closed.delete(`${g.id}:${key}`) : ui.closed.add(`${g.id}:${key}`); render(); } },
+    icon("chev")));
+  if (canEdit && !m.done && g.kind !== "rename") {
+    if (mode && mode.anchor !== key) {
+      lead.append(chooser(key, mode.chosen.has(key)));
+      head.addEventListener("click", () => toggleChosen(key));
+    } else lead.append(...mergeButton(ctx, key));
+  }
+  const tree = h("div", { class: "c tree" },
+    svg("svg", { class: "trunk", viewBox: "0 0 26 100", preserveAspectRatio: "none", "aria-hidden": "true" },
+      svg("line", { x1: "11.5", y1: "0", x2: "11.5", y2: "100", "vector-effect": "non-scaling-stroke" })),
+    svg("svg", { class: "hubs", viewBox: "0 0 23 20", "aria-hidden": "true" },
+      svg("circle", { class: "ring", cx: "11.5", cy: "10", r: "8.5" }), svg("circle", { class: "hub", cx: "11.5", cy: "10", r: "5" })));
+  head.append(lead, tree);
+  const src = (field) => (m[field] ? item(m[field]) : null);
+  for (const col of ctx.cols.slice(2)) {
+    if (col.key === "name") {
+      head.append(h("div", { class: "c" }, h("input", {
+        class: "nmi", value: m.name, disabled: !canEdit || m.done, title: "Name of the merged login", "aria-label": "Name of the merged login",
+        onclick: (e) => e.stopPropagation(),
+        onchange: (e) => change(g, (x) => { mergeOf(x, m.include[0]).name = e.target.value.trim() || m.name; }),
+      })));
+    } else if (col.key === "user") {
+      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }), h("span", { class: "cell-txt" }, src("usernameFrom")?.username || "")));
+    } else if (col.key === "uri") {
+      const uris = resultUris(g, m);
+      const [hostPart] = shortUri(uris[0]);
+      head.append(h("div", { class: "c flex uri" }, h("span", { class: "slot" }),
+        h("span", { class: "cell-txt", "data-full": uris.length > 1 ? uris.join("\n") : null }, hostPart),
+        uris.length > 1 ? h("em", { class: "same" }, ` +${uris.length - 1}`) : null));
+    } else if (col.key === "pw") {
+      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }), secretChip(g, m.passwordFrom, "password", g.passwordLabels[m.passwordFrom])));
+    } else if (col.key === "totp") {
+      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }),
+        m.totpFrom ? secretChip(g, m.totpFrom, "totp", g.totpLabels[m.totpFrom]) : h("span", { class: "same" }, "none")));
+    } else if (col.key === "notes") {
+      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }),
+        m.notesFrom.length ? h("span", { class: "chip-s" }, m.notesFrom.map((i) => h("i", { class: `sw s${(g.notesLabels[i].charCodeAt(0) - 65) % 6}` })),
+          h("span", { class: "same" }, m.notesFrom.length > 1 ? ` ${m.notesFrom.length} notes` : " ")) : h("span", { class: "same" }, "none")));
+    } else if (col.key === "folder") {
+      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }), m.folderFrom ? folderTag(item(m.folderFrom).folder) : null));
+    } else if (col.key === "other") {
+      const fields = [...new Set(m.include.flatMap((i) => item(i).fields))];
+      head.append(h("div", { class: "c" }, h("span", { class: "cell-txt other" }, fields.map((f) => `field: ${f}`).join(" · "))));
+    }
+  }
+  block.append(head);
+  m.include.forEach((id, i) => block.append(loginRow(ctx, id, m, i === m.include.length - 1)));
+  return block;
+}
+
+// Full text over a cell whose content is cut, or over a multi-line value
+function attachPopover(wrap) {
+  let tip = null;
+  wrap.addEventListener("mouseover", (e) => {
+    const t = e.target.closest?.(".cell-txt");
+    if (!t) return;
+    const full = t.dataset.full;
+    if (!full && t.scrollWidth <= t.clientWidth) return;
+    const cellEl = t.closest(".c");
+    const cr = cellEl.getBoundingClientRect();
+    const tr = t.getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    const cs = getComputedStyle(t);
+    tip?.remove();
+    tip = h("div", { class: "tip" }, full || t.textContent);
+    Object.assign(tip.style, {
+      font: cs.font, color: cs.color, letterSpacing: cs.letterSpacing,
+      left: `${tr.left - 11}px`, top: `${cr.top}px`, minWidth: `${cr.right - tr.left + 11}px`,
+      maxWidth: `${wr.right - tr.left + 3}px`, minHeight: `${cr.height}px`,
+    });
+    document.body.append(tip);
+    const leave = (ev) => {
+      if (ev.relatedTarget && cellEl.contains(ev.relatedTarget)) return;
+      tip?.remove();
+      tip = null;
+      cellEl.removeEventListener("mouseleave", leave);
+    };
+    cellEl.addEventListener("mouseleave", leave);
   });
-  return h("div", { class: "card" },
-    h("h3", {}, "Items", h("span", { class: "small" }, "Same letter = same secret. Letters never reveal the value.")),
-    h("div", { class: "items-wrap" }, h("table", {},
-      h("tr", {}, h("th", {}, "Keep"), h("th", {}, "Merge"), h("th", {}, "Item"), h("th", {}, "Username"), h("th", {}, "URIs"),
-        h("th", {}, "Password"), h("th", {}, "TOTP"), h("th", {}, "Notes"), h("th", {}, "Other"), h("th", {}, "")),
-      rows)));
+  wrap.addEventListener("scroll", () => { tip?.remove(); tip = null; });
 }
 
-function setIncluded(g, x, id, on) {
-  x.include = on ? [...new Set([...x.include, id])] : x.include.filter((i) => i !== id);
-  for (const key of ["usernameFrom", "passwordFrom"]) if (!x.include.includes(x[key])) x[key] = x.keep;
-  if (x.totpFrom && !x.include.includes(x.totpFrom)) x.totpFrom = null;
-  x.notesFrom = x.notesFrom.filter((i) => x.include.includes(i));
-  if (on && item(id).notesLength && !x.notesFrom.includes(id)) x.notesFrom.push(id);
-}
-
-function ruleUris(g, include) {
-  const items = include.map(item);
-  const schemes = new Set(items.flatMap((i) => i.uris.filter((u) => u.domain).map((u) => u.scheme)));
-  const scheme = schemes.size === 1 && schemes.has("http") ? "http" : "https";
-  const others = [...new Set(items.flatMap((i) => i.uris.map((u) => u.domain)).filter((d) => d && d !== g.domain))].sort();
-  const uris = [g.domain, ...others].filter(Boolean).map((d) => ({ uri: `${scheme}://${d}`, match: 0 }));
-  const seen = new Set();
-  for (const i of items) for (const u of i.uris) {
-    if (!u.domain && !seen.has(u.uri)) { seen.add(u.uri); uris.push({ uri: u.uri, match: u.match }); }
-  }
-  return uris;
-}
-
-function sourceSelect(g, d, key, kind, canEdit, allowNone) {
-  const options = d.include.filter((id) => kind !== "totp" || g.totpLabels[id]);
-  const labels = kind === "password" ? g.passwordLabels : kind === "totp" ? g.totpLabels : null;
-  return h("select", {
-    class: "select", disabled: !canEdit,
-    onchange: (e) => edit(g, (x) => { x[key] = e.target.value || null; }),
-  },
-  allowNone ? h("option", { value: "", selected: !d[key] }, "none") : null,
-  options.map((id) => {
-    const it = item(id);
-    const what = kind === "username" ? (it.username || "(empty)") : `${kind} ${labels[id] || "(empty)"}`;
-    return h("option", { value: id, selected: d[key] === id }, `${what}, from "${it.name}"`);
-  }));
-}
-
-function renderResult(g, d, canEdit) {
-  const nameSugg = [...new Set([g.domain, ...g.items.map((i) => item(i).name)].filter(Boolean))].filter((n) => n !== d.name);
-  const uriRows = d.uris.map((u, idx) => h("div", { class: "uri-row" },
-    h("input", {
-      class: "input", value: u.uri, disabled: !canEdit,
-      onchange: (e) => edit(g, (x) => { x.uris[idx].uri = e.target.value.trim(); }),
-    }),
-    h("select", {
-      class: "select", disabled: !canEdit,
-      onchange: (e) => edit(g, (x) => { x.uris[idx].match = e.target.value === "" ? null : Number(e.target.value); }),
-    }, MATCH.map(([v, label]) => h("option", { value: v === null ? "" : v, selected: (u.match ?? null) === v }, label))),
-    h("button", { class: "btn icon", disabled: !canEdit, title: "Remove", onclick: () => edit(g, (x) => { x.uris.splice(idx, 1); }) }, "✕")));
-  const withNotes = d.include.filter((id) => item(id).notesLength);
-  return h("div", { class: "card" }, h("h3", {}, "Result"), h("div", { class: "pad form" },
-    h("label", {}, "Name"),
-    h("div", {}, h("input", {
-      class: "input", value: d.name, disabled: !canEdit,
-      onchange: (e) => edit(g, (x) => { x.name = e.target.value; }),
-    }), canEdit && nameSugg.length ? h("div", { class: "sugg" }, nameSugg.slice(0, 6).map((n) => h("button", {
-      class: "chip", onclick: () => edit(g, (x) => { x.name = n; }),
-    }, n))) : null),
-    h("label", {}, "Username"), h("div", {}, sourceSelect(g, d, "usernameFrom", "username", canEdit, false)),
-    h("label", {}, "Password"), h("div", {}, sourceSelect(g, d, "passwordFrom", "password", canEdit, false)),
-    h("label", {}, "TOTP key"), h("div", {}, sourceSelect(g, d, "totpFrom", "totp", canEdit, true)),
-    h("label", {}, "Notes"), h("div", { class: "checks" }, withNotes.length ? withNotes.map((id) => h("label", {},
-      h("input", {
-        type: "checkbox", checked: d.notesFrom.includes(id), disabled: !canEdit,
-        onchange: (e) => edit(g, (x) => {
-          x.notesFrom = e.target.checked ? [...x.notesFrom, id] : x.notesFrom.filter((i) => i !== id);
-        }),
-      }), ` notes ${g.notesLabels[id]} from "${item(id).name}" (${item(id).notesLength} characters)`)) : h("span", { class: "small" }, "none")),
-    h("label", {}, "URIs"),
-    h("div", {}, uriRows, canEdit ? h("div", { class: "sugg" },
-      h("button", { class: "btn small", onclick: () => edit(g, (x) => { x.uris.push({ uri: "", match: null }); }) }, "Add URI"),
-      h("button", { class: "btn small", onclick: () => edit(g, (x) => { x.uris = ruleUris(g, x.include); }) }, "Use the rule (base domain)"),
-      h("button", {
-        class: "btn small",
-        onclick: () => edit(g, (x) => {
-          const seen = new Set();
-          x.uris = x.include.flatMap((id) => item(id).uris).filter((u) => !seen.has(u.uri) && seen.add(u.uri))
-            .map((u) => ({ uri: u.uri, match: u.match }));
-        }),
-      }, "Keep all original URIs")) : null),
-    h("label", {}, "Also merged"),
-    h("div", { class: "small", style: "padding-top:6px" },
-      "Custom fields of all merged items, favorite, folder, master password re-prompt.")));
-}
-
-function renderImpact(g, d) {
-  const trash = d.include.filter((i) => i !== d.keep);
-  const untouched = g.items.filter((i) => !d.include.includes(i));
-  const warnings = [];
-  if (trash.some((i) => item(i).attachments)) warnings.push("An item sent to the trash has attachments: they go to the trash with it.");
-  if (trash.some((i) => item(i).passkeys)) warnings.push("An item sent to the trash holds a passkey: it goes to the trash with it.");
-  if (item(d.keep).passkeys) warnings.push("The kept item holds a passkey. The tool checks it is still there after the edit, "
-    + "and deletes nothing if it is lost.");
-  if (g.passwordLabels && new Set(d.include.map((i) => g.passwordLabels[i])).size > 1) {
-    warnings.push(`The other passwords are not kept on the result (they stay in the trashed items for 30 days).`);
-  }
-  return h("div", { class: "card" }, h("h3", {}, "Impact on the vault"), h("div", { class: "pad" },
-    h("div", { class: "summary" },
-      h("span", { class: "k" }, "1 item edited"),
-      h("span", { class: "d" }, `${trash.length} to trash`),
-      h("span", { class: "u" }, `${untouched.length} untouched`)),
-    warnings.map((w) => h("div", { class: "note" }, w))));
+function summary(d) {
+  const merges = d.merges.filter((m) => !m.done);
+  const trash = merges.reduce((n, m) => n + m.include.length - 1, 0) + d.trash.length;
+  const parts = [];
+  if (merges.length) parts.push(`${merges.length} merge${merges.length > 1 ? "s" : ""}`);
+  if (trash) parts.push(`${trash} to trash`);
+  return parts.join(" · ") || "no change";
 }
 
 function renderActions(g, d, canEdit) {
   if (!canEdit) return null;
   return h("div", { class: "actions" },
-    h("button", { class: "btn primary", disabled: !d.action, onclick: () => validate(g, true) }, "Validate and next ", h("span", { class: "kbd" }, "V")),
-    h("button", { class: "btn", disabled: !d.action, onclick: () => validate(g, false) }, "Validate"),
+    h("button", { class: "btn primary validate", onclick: () => validate(g, true) }, icon("check"),
+      g.status === "validated" ? "Validated" : "Validate", h("small", {}, summary(d))),
     g.status === "validated" ? h("button", { class: "btn", onclick: () => save(g, "todo") }, "Unvalidate") : null,
-    h("button", { class: "btn ghost", onclick: () => resetGroup(g) }, "Reset to suggestion"),
+    h("button", { class: "ibtn", title: "Undo (Ctrl+Z)", "aria-label": "Undo", disabled: !ui.history[g.id]?.length, onclick: () => undo(g) }, icon("undo")),
     h("span", { class: "spacer" }),
-    h("span", { class: "small" }, h("span", { class: "kbd" }, "J"), " / ", h("span", { class: "kbd" }, "K"), " next / previous"));
-}
-
-// Group actions
-
-function edit(g, change) {
-  const d = clone(decisionOf(g));
-  change(d);
-  ui.drafts[g.id] = d;
-  if (g.status === "validated") g.status = "todo";
-  render();
-  clearTimeout(ui.saveTimers[g.id]);
-  ui.saveTimers[g.id] = setTimeout(() => save(g, "todo", true), 400);
+    h("span", { class: "small" }, h("span", { class: "kbd" }, "V"), " validate  ", h("span", { class: "kbd" }, "J"), " ",
+      h("span", { class: "kbd" }, "K"), " next / previous"));
 }
 
 async function save(g, status, quiet = false) {
@@ -456,19 +744,8 @@ function move(step, fromId = ui.selected) {
   let target = groups[Math.min(Math.max(idx + step, 0), groups.length - 1)];
   if (idx < 0) target = groups[0];
   ui.selected = target.id;
+  ui.mode = null;
   render();
-}
-
-async function resetGroup(g) {
-  delete ui.drafts[g.id];
-  try { await api("/api/group/reset", { id: g.id }); } catch (err) { toast(err.message); }
-  load();
-}
-
-async function removeItem(g, id) {
-  try { await api("/api/group/remove-item", { id: g.id, item: id }); } catch (err) { toast(err.message); }
-  delete ui.drafts[g.id];
-  load();
 }
 
 async function refresh() {
@@ -488,14 +765,14 @@ async function quit() {
 
 function openApplyDialog() {
   const validated = ui.state.groups.filter((g) => g.status === "validated");
-  const merges = validated.filter((g) => g.decision.action === "merge");
-  const trash = merges.reduce((n, g) => n + g.decision.include.length - 1, 0);
-  const untouched = validated.length - merges.length;
+  const merges = validated.flatMap((g) => g.decision.merges.filter((m) => !m.done));
+  const trash = merges.reduce((n, m) => n + m.include.length - 1, 0) + validated.reduce((n, g) => n + g.decision.trash.length, 0);
+  const left = validated.filter((g) => untouched(g.decision)).length;
   const backup = h("input", { type: "checkbox", checked: true });
   const bg = h("div", { class: "modal-bg", onclick: (e) => { if (e.target === bg) bg.remove(); } },
     h("div", { class: "modal" },
       h("h3", {}, "Apply the validated groups"),
-      h("p", {}, `${merges.length} item(s) edited, ${trash} sent to the trash, ${untouched} group(s) marked as left untouched. `
+      h("p", {}, `${merges.length} merge(s), ${trash} login(s) sent to the trash, ${left} group(s) left untouched. `
         + "Groups still to review are not touched."),
       h("p", { class: "small" }, "Before each group, the tool checks with Bitwarden that no item changed since your review. "
         + "Changed groups are skipped and listed in the report."),
@@ -563,7 +840,7 @@ function renderLogins() {
       h("td", {}, i.name), h("td", {}, i.username), h("td", {}, i.domains.join(", ") || h("span", { class: "small" }, "(none)")),
       h("td", { class: "uris" }, i.uris.map((u) => h("div", {}, u.uri))),
       h("td", {}, g ? h("a", { class: "link", onclick: () => { ui.view = "review"; ui.filter = "all"; ui.selected = g.id; render(); } },
-        `${g.decision.name || g.domain} (${STATUS_LABEL[g.status]})`) : i.released ? h("span", { class: "small" }, "taken out by you") : ""));
+        `${groupName(g)} (${STATUS_LABEL[g.status]})`) : i.released ? h("span", { class: "small" }, "taken out by you") : ""));
   });
   return h("main", { class: "page" },
     h("div", { class: "toolbar" },
@@ -623,11 +900,18 @@ function renderHistory() {
 
 document.addEventListener("keydown", (e) => {
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;
+  const sel = ui.selected && groupById(ui.selected);
+  if (e.key === "Escape" && ui.mode) { ui.mode = null; render(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && sel && editable(sel) && e.target.tagName !== "INPUT") {
+    e.preventDefault();
+    undo(sel);
+    return;
+  }
   if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
   const g = ui.selected && groupById(ui.selected);
   if (e.key === "j") move(1);
   else if (e.key === "k") move(-1);
-  else if (e.key === "v" && g && editable(g) && decisionOf(g).action) validate(g, true);
+  else if (e.key === "v" && g && editable(g)) validate(g, true);
   else if (e.key === "/") { e.preventDefault(); document.getElementById("q")?.focus(); }
 });
 

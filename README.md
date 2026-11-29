@@ -25,7 +25,7 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 
 1. **Start the tool.** The Bitwarden CLI unlocks your vault and a page opens in your browser.
 2. **Review the suggestions.** Logins with the same domain and username are grouped. Groups the rule cannot decide alone (different passwords, passkeys...) are flagged for you.
-3. **Change anything**: which item to keep, name, password, TOTP, notes, URIs, which items to leave out. Group logins by hand when needed (`ebay.fr` and `ebay.com`).
+3. **Change anything**: which logins to merge (several merges per site if needed), name, password, TOTP, notes, URIs, logins to trash. Group logins by hand when needed (`ebay.fr` and `ebay.com`).
 4. **Stop and resume any time.** Decisions are saved to a file, even across reboots.
 5. **Apply** all validated groups, or a few at a time. A report lists what was done, starting with what you decided differently from the rule.
 

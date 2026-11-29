@@ -16,21 +16,21 @@ await page.click('.row:has-text("amazon.fr")');
 await shot("review-rule");
 
 await page.click('.row:has-text("steampowered.com")');
-await page.click('.seg button:has-text("Merge")');
-await page.check('tr:has-text("Steam help") input[type=radio]');
+await page.click('.r:has-text("Steam help") .mpill');
+await page.click('.r.selectable:has-text("store.steampowered.com")');
+await page.click('.r.selectable:has-text("2019-12-01")');
+await page.click(".mpill.on");
 await page.waitForTimeout(500);
-await page.locator(".card").nth(1).scrollIntoViewIfNeeded();
-await page.evaluate(() => { document.querySelector(".detail").scrollTop = 0; });
 await shot("review-conflict");
-await page.click('.actions button:text-is("Validate")');
+await page.click(".actions .validate");
 
 await page.click('.chip:has-text("To review")');
 for (const name of ["amazon.fr", "github.com", "dropbox.com"]) {
   await page.click(`.row:has-text("${name}")`);
-  await page.click('.actions button:text-is("Validate")');
+  await page.click(".actions .validate");
   await page.waitForTimeout(300);
 }
-await page.click('button:has-text("Apply validated")');
+await page.click(".top .btn.primary");
 await page.uncheck(".modal input[type=checkbox]");
 await page.click('.modal button:text-is("Apply")');
 await page.waitForSelector("text=Finished", { timeout: 20000 });

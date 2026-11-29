@@ -24,7 +24,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 
 1. **Lance l'outil.** La CLI Bitwarden déverrouille le coffre et une page s'ouvre dans ton navigateur.
 2. **Relis les suggestions.** Les identifiants de même domaine et même nom d'utilisateur sont regroupés. Les groupes que la règle ne sait pas trancher (mots de passe différents, passkeys...) te sont signalés.
-3. **Modifie ce que tu veux** : élément conservé, nom, mot de passe, TOTP, notes, URIs, éléments à laisser de côté. Regroupe des identifiants à la main si besoin (`ebay.fr` et `ebay.com`).
+3. **Modifie ce que tu veux** : quels identifiants fusionner (plusieurs fusions par site si besoin), nom, mot de passe, TOTP, notes, URIs, identifiants à mettre à la corbeille. Regroupe des identifiants à la main si besoin (`ebay.fr` et `ebay.com`).
 4. **Arrête et reprends quand tu veux.** Les décisions sont enregistrées dans un fichier, même après un redémarrage.
 5. **Applique** tous les groupes validés, ou quelques-uns. Un rapport liste ce qui a été fait, en commençant par ce que tu as décidé autrement que la règle.
 

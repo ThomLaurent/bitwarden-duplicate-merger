@@ -45,18 +45,21 @@ The demo vault holds every case in [USE_CASES.md](USE_CASES.md). It also plays t
 
 <img src="screenshots/review-rule.png" alt="Review of a group the rule can merge: three Amazon logins, the result and the impact on the vault" width="900">
 
-Each group lists its items with:
-- **Keep**: the item that is edited and stays in the vault. Its ID, attachments and passkeys are preserved.
-- **Merge**: unchecked items are left untouched. Checked ones go to the Bitwarden trash.
-- Letters (`A`, `B`...) in the Password, TOTP and Notes columns: items with the same letter hold the same value. The value itself is only shown with "show".
+Each group lists its logins in a table. Logins outside any merge are left untouched: validating a group where nothing is chosen changes nothing, and the rule no longer suggests these logins.
 
-The **Result** section sets the name, username, password, TOTP key, notes and URIs of the kept item. Custom fields of all merged items, favorite, folder and master password re-prompt are merged automatically.
+- **Merge** on a login: check the other logins (or existing merges) to merge it with, then click **Merge** again; **✕** or `Esc` cancels. You can also drag a login by its handle onto another login or merge. A group can hold several merges, for example two separate accounts on the same site.
+- A merge is shown as one line, the merged login, with the logins it absorbs below it. Edit its name in place. **✕** on an absorbed login takes it out of the merge.
+- Where the absorbed logins differ (username, web address, password, TOTP key, notes, folder), click the value to keep: a green check marks it. Web addresses and notes can be kept from several logins.
+- Passwords, TOTP keys and notes are never shown until you click the eye. The color next to them tells which logins hold the same value.
+- **Trash** on a login outside any merge sends it to the Bitwarden trash, for an account you no longer use.
+- A cut value shows in full when you hover it. Columns with no value in the group are hidden; wide tables scroll sideways with the first columns kept in place.
+- **Undo** (or `Ctrl+Z`) reverts the last change to the group.
+
+The tool picks the login it edits for each merge: the one with a passkey, otherwise the one with attachments, otherwise the most recently modified. The others go to the trash. Custom fields of all merged logins, favorite and master password re-prompt are merged automatically.
 
 Other actions:
-- **Leave untouched**: nothing changes, and the rule no longer suggests these items.
-- **✕** on an item: takes it out of the group. The rule no longer suggests it.
 - **All logins** tab: select logins to group them by hand (for example `amazon.fr` and `amazon.com`), or rename them after their domain.
-- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next one, `/` search.
+- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next one, `/` search, `Ctrl+Z` undo.
 
 ## Apply
 
@@ -91,7 +94,7 @@ Two logins are suggested as duplicates when they have:
 - the same username, ignoring surrounding whitespace and case.
 
 Suggested merge:
-- **Kept item**: the one with attachments if there is one, otherwise the most recently modified.
+- **Kept item**: the one with a passkey, otherwise the one with attachments, otherwise the most recently modified.
 - **Name**: the domain, for example `amazon.fr`. Bitwarden already shows the username next to it.
 - **URIs**: a single `https://<domain>` URI with "base domain" match detection, plus app URIs (`androidapp://`, etc.). `http` is kept only if all the original URIs used `http`.
 - **Taken from the others**: distinct notes (separated by `----`), missing custom fields, TOTP key if the kept item has none.

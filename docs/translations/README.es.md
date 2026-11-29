@@ -24,7 +24,7 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 
 1. **Inicia la herramienta.** La CLI de Bitwarden desbloquea la caja fuerte y se abre una página en tu navegador.
 2. **Revisa las sugerencias.** Los inicios de sesión con el mismo dominio y usuario se agrupan. Los grupos que la regla no puede resolver sola (contraseñas distintas, passkeys...) se marcan para ti.
-3. **Cambia lo que quieras**: elemento conservado, nombre, contraseña, TOTP, notas, URIs, elementos que dejar fuera. Agrupa entradas a mano si hace falta (`ebay.es` y `ebay.com`).
+3. **Cambia lo que quieras**: qué entradas fusionar (varias fusiones por sitio si hace falta), nombre, contraseña, TOTP, notas, URIs, entradas a la papelera. Agrupa entradas a mano si hace falta (`ebay.es` y `ebay.com`).
 4. **Para y continúa cuando quieras.** Las decisiones se guardan en un archivo, incluso tras reiniciar.
 5. **Aplica** todos los grupos validados o solo algunos. Un informe muestra lo realizado, empezando por lo que decidiste distinto de la regla.
 

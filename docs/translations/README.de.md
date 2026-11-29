@@ -24,7 +24,7 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 
 1. **Tool starten.** Die Bitwarden-CLI entsperrt den Tresor und eine Seite öffnet sich im Browser.
 2. **Vorschläge prüfen.** Zugangsdaten mit gleicher Domain und gleichem Benutzernamen werden gruppiert. Gruppen, die die Regel nicht allein entscheiden kann (verschiedene Passwörter, Passkeys...), werden markiert.
-3. **Alles anpassen**: behaltener Eintrag, Name, Passwort, TOTP, Notizen, URIs, auszulassende Einträge. Bei Bedarf manuell gruppieren (`ebay.de` und `ebay.com`).
+3. **Alles anpassen**: welche Einträge zusammengeführt werden (bei Bedarf mehrere pro Website), Name, Passwort, TOTP, Notizen, URIs, Einträge für den Papierkorb. Bei Bedarf manuell gruppieren (`ebay.de` und `ebay.com`).
 4. **Jederzeit unterbrechen und fortsetzen.** Entscheidungen werden in einer Datei gespeichert, auch über Neustarts hinweg.
 5. **Anwenden**: alle bestätigten Gruppen oder nur einige. Ein Bericht zeigt das Ergebnis, beginnend mit den Entscheidungen, die von der Regel abweichen.
 

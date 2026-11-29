@@ -57,10 +57,10 @@ def _group(r: dict, open_: bool) -> str:
         rows.append(f"<tr><td class='{b['role']}'>{e(b['role'])}</td><td>{e(b['name'])}</td>"
                     f"<td>{e(b['username'])}</td><td>{'<br>'.join(e(u) for u in b['uris'])}</td>"
                     f"<td><code>{e(b['id'])}</code></td></tr>")
-    if r.get("after") and r["outcome"] in ("applied", "partial"):
-        a = r["after"]
-        rows.append(f"<tr class='after'><td class='kept'>result</td><td>{e(a['name'])}</td><td>{e(a['username'])}</td>"
-                    f"<td>{'<br>'.join(e(u) for u in a['uris'])}</td><td></td></tr>")
+    if r["outcome"] in ("applied", "partial"):
+        for a in r.get("afters") or ([r["after"]] if r.get("after") else []):
+            rows.append(f"<tr class='after'><td class='kept'>result</td><td>{e(a['name'])}</td><td>{e(a['username'])}</td>"
+                        f"<td>{'<br>'.join(e(u) for u in a['uris'])}</td><td></td></tr>")
     diff = "".join(f"<li>{e(d)}</li>" for d in r["differences"])
     msg = f"<div class='muted'>{e(r['message'])}</div>" if r["message"] and r["outcome"] != "untouched" else ""
     body = (f"{f'<ul class=diff>{diff}</ul>' if diff else ''}{msg}"

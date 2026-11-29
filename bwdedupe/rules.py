@@ -16,10 +16,6 @@ KIND_SKIPPED = "skipped"    # the rule refuses to merge it automatically
 KIND_MANUAL = "manual"      # group created by the user
 KIND_RENAME = "rename"      # single item renamed after its domain at the user's request
 
-ACTION_MERGE = "merge"
-ACTION_IGNORE = "ignore"
-
-
 def new_group_id() -> str:
     return "g-" + secrets.token_hex(6)
 
@@ -63,11 +59,16 @@ def rule_uris(items: list[Login], domain: str) -> list[dict]:
     return uris
 
 
-def default_decision(items: list[Login], domain: str, action: str | None) -> dict:
-    """Prefilled decision: keep the item with attachments or the most recent one."""
+def choose_keep(items: list[Login]) -> Login:
+    """The item `bw edit` writes the merge on: it must hold the passkey or the attachments `bw` cannot move."""
     ordered = sorted(items, key=lambda i: i.revision, reverse=True)
-    with_files = [i for i in ordered if i.attachments]
-    keep = with_files[0] if with_files else ordered[0]
+    return next((i for i in ordered if i.passkeys), None) or next((i for i in ordered if i.attachments), None) or ordered[0]
+
+
+def default_merge(items: list[Login], domain: str) -> dict:
+    """Prefilled merge: values from the kept item, TOTP and notes from any item that has them."""
+    ordered = sorted(items, key=lambda i: i.revision, reverse=True)
+    keep = choose_keep(items)
     totp_from = keep if keep.totp else next((i for i in ordered if i.totp), None)
     notes_from = []
     seen_notes = set()
@@ -75,35 +76,68 @@ def default_decision(items: list[Login], domain: str, action: str | None) -> dic
         if i.notes and i.notes not in seen_notes:
             seen_notes.add(i.notes)
             notes_from.append(i.id)
+    folder_from = keep if keep.raw.get("folderId") else next((i for i in ordered if i.raw.get("folderId")), None)
     return {
-        "action": action,
         "keep": keep.id,
         "include": [i.id for i in ordered],
         "name": domain or keep.name,
+        "urisFrom": [i.id for i in ordered],
         "uris": rule_uris(ordered, domain),
         "usernameFrom": keep.id,
         "passwordFrom": keep.id,
         "totpFrom": totp_from.id if totp_from else None,
         "notesFrom": notes_from,
+        "folderFrom": folder_from.id if folder_from else None,
     }
 
 
-def make_group(kind: str, items: list[Login], reason: str = "", action: str | None = None,
+def empty_decision() -> dict:
+    return {"merges": [], "trash": []}
+
+
+def make_group(kind: str, items: list[Login], reason: str = "", merge: bool = False,
                domain: str | None = None) -> dict:
     domain = domain if domain is not None else main_domain(items)
-    decision = default_decision(items, domain, action)
+    decision = empty_decision()
+    if merge:
+        decision["merges"].append(default_merge(items, domain))
+    ordered = sorted(items, key=lambda i: i.revision, reverse=True)
     return {
         "id": new_group_id(),
         "kind": kind,
         "domain": domain,
         "reason": reason,
-        "items": decision["include"][:],
+        "items": [i.id for i in ordered],
         "revisions": {i.id: i.revision for i in items},
         "suggestion": copy.deepcopy(decision),
         "decision": decision,
         "status": "todo",
         "note": "",
     }
+
+
+def upgrade_decision(d: dict) -> dict:
+    """Turn a decision of work file version 1 (one merge, or none) into the current shape."""
+    if "merges" in d:
+        return d
+    merge = {k: d[k] for k in ("keep", "include", "name", "uris", "usernameFrom", "passwordFrom", "totpFrom", "notesFrom")
+             if k in d}
+    return {"merges": [merge] if d.get("action") == "merge" else [], "trash": []}
+
+
+def normalize(decision: dict, group: dict, items: dict[str, Login]) -> dict:
+    """Fill what the user does not choose: the kept item of each merge, and URIs picked by item."""
+    for m in decision["merges"]:
+        if m.get("done"):
+            continue
+        members = [items[i] for i in m["include"] if i in items]
+        if not members:
+            continue
+        m["keep"] = choose_keep(members).id
+        if "urisFrom" in m:
+            picked = [items[i] for i in m["urisFrom"] if i in items] or members
+            m["uris"] = rule_uris(picked, main_domain(members) or group.get("domain") or "")
+    return decision
 
 
 def classify(members: list[Login]) -> tuple[str, str]:
@@ -131,12 +165,12 @@ def suggest_groups(logins: list[Login]) -> list[dict]:
         if len(members) < 2:
             continue
         kind, reason = classify(members)
-        groups.append(make_group(kind, members, reason, ACTION_MERGE if kind == KIND_RULE else None, domain))
+        groups.append(make_group(kind, members, reason, kind == KIND_RULE, domain))
     return groups
 
 
 def build_payload(decision: dict, items: dict[str, Login]) -> dict:
-    """Full item sent to `bw edit`, built in memory from fresh vault data."""
+    """Full item sent to `bw edit` for one merge, built in memory from fresh vault data."""
     keep = items[decision["keep"]]
     members = [items[i] for i in decision["include"]]
     payload = copy.deepcopy(keep.raw)
@@ -166,7 +200,9 @@ def build_payload(decision: dict, items: dict[str, Login]) -> dict:
     payload["fields"] = fields or None
 
     payload["favorite"] = any(m.raw.get("favorite") for m in members)
-    if not payload.get("folderId"):
+    if "folderFrom" in decision:
+        payload["folderId"] = items[decision["folderFrom"]].raw.get("folderId") if decision["folderFrom"] else None
+    elif not payload.get("folderId"):
         payload["folderId"] = next((m.raw.get("folderId") for m in members if m.raw.get("folderId")), None)
     payload["reprompt"] = max(int(m.raw.get("reprompt") or 0) for m in members)
     return payload
@@ -174,27 +210,36 @@ def build_payload(decision: dict, items: dict[str, Login]) -> dict:
 
 def validate(decision: dict, group: dict) -> str | None:
     """Return an error message if the decision cannot be applied."""
-    if decision.get("action") not in (ACTION_MERGE, ACTION_IGNORE):
-        return "choose to merge or to leave untouched"
-    if decision["action"] == ACTION_IGNORE:
-        return None
-    include = set(decision.get("include") or [])
-    if not include <= set(group["items"]):
-        return "unknown item in the group"
-    if decision.get("keep") not in include:
-        return "the kept item must be part of the merge"
-    for key in ("usernameFrom", "passwordFrom"):
-        if decision.get(key) not in include:
-            return "username and password must come from an item of the merge"
-    if decision.get("totpFrom") and decision["totpFrom"] not in include:
-        return "the TOTP key must come from an item of the merge"
-    if not set(decision.get("notesFrom") or []) <= include:
-        return "notes must come from items of the merge"
-    if not (decision.get("name") or "").strip():
-        return "the name cannot be empty"
-    for u in decision.get("uris") or []:
-        if not (u.get("uri") or "").strip():
-            return "empty URI"
+    items = set(group["items"])
+    seen: set[str] = set()
+    minimum = 1 if group["kind"] == KIND_RENAME else 2
+    for m in decision.get("merges") or []:
+        include = set(m.get("include") or [])
+        if not include <= items:
+            return "unknown item in the group"
+        if len(include) < minimum:
+            return "a merge needs at least two logins"
+        if include & seen:
+            return "a login is in two merges"
+        seen |= include
+        if m.get("keep") not in include:
+            return "the kept item must be part of the merge"
+        for key in ("usernameFrom", "passwordFrom"):
+            if m.get(key) not in include:
+                return "username and password must come from a login of the merge"
+        for key in ("totpFrom", "folderFrom"):
+            if m.get(key) and m[key] not in include:
+                return "values must come from logins of the merge"
+        if not set(m.get("notesFrom") or []) <= include or not set(m.get("urisFrom") or []) <= include:
+            return "values must come from logins of the merge"
+        if not (m.get("name") or "").strip():
+            return "the name cannot be empty"
+        for u in m.get("uris") or []:
+            if not (u.get("uri") or "").strip():
+                return "empty URI"
+    trash = set(decision.get("trash") or [])
+    if not trash <= items or trash & seen:
+        return "a login to trash must be in the group and outside any merge"
     return None
 
 
@@ -210,29 +255,37 @@ def describe_differences(group: dict, names: dict[str, str]) -> list[str]:
         out.append("group created by you")
     elif group["kind"] == KIND_RENAME:
         out.append("rename requested by you")
-    elif s["action"] is None:
+    elif not s["merges"]:
         out.append(f"the rule did not decide ({group['reason']})")
-    if d["action"] == ACTION_IGNORE:
-        if s["action"] != ACTION_IGNORE:
+    if not d["merges"] and not d["trash"]:
+        if s["merges"]:
             out.append("left untouched by you")
         return out
-    if s["action"] == ACTION_IGNORE:
-        out.append("merged by you")
-    undecided = s["action"] is None or group["kind"] in (KIND_MANUAL, KIND_RENAME)
-    if (d["keep"] != s["keep"] or undecided) and len(group["items"]) > 1:
-        out.append(f"kept item: {label(d['keep'])}")
-    excluded = [i for i in group["items"] if i not in d["include"]]
-    if set(d["include"]) != set(s["include"]) and excluded:
-        out.append("left out of the merge: " + ", ".join(label(i) for i in excluded))
-    if d["name"] != s["name"]:
-        out.append(f'name "{d["name"]}" instead of "{s["name"]}"')
-    if [(u["uri"], u.get("match")) for u in d["uris"]] != [(u["uri"], u.get("match")) for u in s["uris"]]:
-        out.append("URIs edited by you")
-    for key, what in (("usernameFrom", "username"), ("passwordFrom", "password"), ("totpFrom", "TOTP key")):
-        if not d.get(key) and not s.get(key):
-            continue
-        if d.get(key) != s.get(key) or (undecided and len(d["include"]) > 1):
-            out.append(f"{what} taken from {label(d.get(key))}")
-    if d["notesFrom"] != s["notesFrom"]:
-        out.append("notes kept from: " + (", ".join(label(i) for i in d["notesFrom"]) or "none"))
+    suggested = {frozenset(m["include"]): m for m in s["merges"]}
+    undecided = not s["merges"] or group["kind"] in (KIND_MANUAL, KIND_RENAME)
+    for m in d["merges"]:
+        ref = suggested.get(frozenset(m["include"]))
+        if ref is None:
+            if len(m["include"]) > 1:
+                out.append("merged by you: " + ", ".join(label(i) for i in m["include"]))
+            ref = {}
+        if ref and m["name"] != ref["name"]:
+            out.append(f'name "{m["name"]}" instead of "{ref["name"]}"')
+        elif not ref and group["kind"] != KIND_RENAME:
+            out.append(f'name "{m["name"]}"')
+        if ref and [(u["uri"], u.get("match")) for u in m["uris"]] != [(u["uri"], u.get("match")) for u in ref["uris"]]:
+            out.append(f'URIs of "{m["name"]}" chosen by you')
+        for key, what in (("usernameFrom", "username"), ("passwordFrom", "password"), ("totpFrom", "TOTP key")):
+            if not m.get(key) and not ref.get(key):
+                continue
+            if m.get(key) != ref.get(key) or (undecided and len(m["include"]) > 1):
+                out.append(f'{what} of "{m["name"]}" taken from {label(m.get(key))}')
+        if ref and m["notesFrom"] != ref["notesFrom"]:
+            out.append("notes kept from: " + (", ".join(label(i) for i in m["notesFrom"]) or "none"))
+    in_merge = {i for m in d["merges"] for i in m["include"]}
+    left = [i for i in group["items"] if i not in in_merge and i not in d["trash"]]
+    if s["merges"] and left and len(group["items"]) > 1:
+        out.append("left untouched: " + ", ".join(label(i) for i in left))
+    if d["trash"]:
+        out.append("sent to the trash by you: " + ", ".join(label(i) for i in d["trash"]))
     return out

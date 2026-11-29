@@ -15,11 +15,11 @@ import time
 from pathlib import Path
 
 from . import report
-from .rules import (ACTION_IGNORE, ACTION_MERGE, KIND_MANUAL, KIND_RENAME, build_payload,
-                    describe_differences, make_group, secret_labels, suggest_groups, validate)
+from .rules import (KIND_MANUAL, KIND_RENAME, build_payload, describe_differences, make_group, normalize,
+                    secret_labels, suggest_groups, upgrade_decision, validate)
 from .vault import Bw, BwError, Login, parse_login, personal_logins
 
-WORKFILE_VERSION = 1
+WORKFILE_VERSION = 2
 RESYNC_SECONDS = 30
 OPEN_STATUSES = ("todo", "validated", "stale", "failed")
 
@@ -54,6 +54,10 @@ class Session:
                 raise SessionError(f"{self.workfile} belongs to another Bitwarden account: "
                                    "move it away or pass --workfile")
             self.data = data
+            for g in data["groups"]:
+                g["suggestion"] = upgrade_decision(g["suggestion"])
+                g["decision"] = upgrade_decision(g["decision"])
+            data["version"] = WORKFILE_VERSION
         else:
             self.data = {"version": WORKFILE_VERSION, "userId": user_id, "created": now(),
                          "groups": [], "released": [], "runs": []}
@@ -121,17 +125,22 @@ class Session:
     @staticmethod
     def drop_items(g: dict, ids: list[str]) -> None:
         g["items"] = [i for i in g["items"] if i not in ids]
+        minimum = 1 if g["kind"] == KIND_RENAME else 2
         for decision in (g["decision"], g["suggestion"]):
-            decision["include"] = [i for i in decision["include"] if i not in ids]
-            decision["notesFrom"] = [i for i in decision["notesFrom"] if i not in ids]
-            fallback = decision["include"][0] if decision["include"] else (g["items"][0] if g["items"] else None)
-            for key in ("keep", "usernameFrom", "passwordFrom"):
-                if decision.get(key) in ids:
-                    decision[key] = fallback
-            if decision.get("totpFrom") in ids:
-                decision["totpFrom"] = None
-            if not decision["include"] and fallback:
-                decision["include"] = [fallback]
+            decision["trash"] = [i for i in decision["trash"] if i not in ids]
+            for m in decision["merges"]:
+                m["include"] = [i for i in m["include"] if i not in ids]
+                for key in ("notesFrom", "urisFrom"):
+                    if key in m:
+                        m[key] = [i for i in m[key] if i not in ids]
+                fallback = m["include"][0] if m["include"] else None
+                for key in ("keep", "usernameFrom", "passwordFrom"):
+                    if m.get(key) in ids:
+                        m[key] = fallback
+                for key in ("totpFrom", "folderFrom"):
+                    if m.get(key) in ids:
+                        m[key] = None
+            decision["merges"] = [m for m in decision["merges"] if len(m["include"]) >= minimum]
         for i in ids:
             g["revisions"].pop(i, None)
 
@@ -201,6 +210,10 @@ class Session:
                 raise SessionError("this group was already applied")
             if status not in ("todo", "validated"):
                 raise SessionError("invalid status")
+            decision = {"merges": decision.get("merges") or [], "trash": decision.get("trash") or []}
+            done = [m for m in g["decision"]["merges"] if m.get("done")]
+            decision["merges"] = done + [m for m in decision["merges"] if not m.get("done")]
+            normalize(decision, g, self.items)
             if status == "validated":
                 error = validate(decision, g)
                 if error:
@@ -215,8 +228,6 @@ class Session:
             self.ensure_idle()
             g = self.group(group_id)
             g["decision"] = copy.deepcopy(g["suggestion"])
-            if g["kind"] == KIND_MANUAL:
-                g["decision"]["action"] = ACTION_MERGE
             g["status"] = "todo"
             g["note"] = ""
             self.save()
@@ -254,8 +265,7 @@ class Session:
                 raise SessionError("select at least two logins")
             self.release([i.id for i in items])
             self.data["released"] = [i for i in self.data["released"] if i not in {x.id for x in items}]
-            g = make_group(KIND_MANUAL, items)
-            g["decision"]["action"] = ACTION_MERGE
+            g = make_group(KIND_MANUAL, items, merge=True)
             self.groups.append(g)
             self.save()
             return g["id"]
@@ -269,11 +279,12 @@ class Session:
                 item = self.items.get(item_id)
                 if not item or not item.domain or item_id in claimed or item.name == item.domain:
                     continue
-                g = make_group(KIND_RENAME, [item], domain=item.domain)
+                g = make_group(KIND_RENAME, [item], merge=True, domain=item.domain)
                 for decision in (g["decision"], g["suggestion"]):
-                    decision["uris"] = [{"uri": u["uri"], "match": u["match"]} for u in item.uris]
-                g["suggestion"]["name"] = item.name
-                g["decision"]["action"] = ACTION_MERGE
+                    m = decision["merges"][0]
+                    m.pop("urisFrom")
+                    m["uris"] = [{"uri": u["uri"], "match": u["match"]} for u in item.uris]
+                g["suggestion"]["merges"][0]["name"] = item.name
                 g["status"] = "validated"
                 self.groups.append(g)
                 count += 1
@@ -326,7 +337,7 @@ class Session:
                 run["counts"].update({
                     "loginsAfter": len(self.items),
                     "groups": len(run["results"]),
-                    "edited": sum(1 for r in run["results"] if r["edited"]),
+                    "edited": sum(int(r["edited"]) for r in run["results"]),
                     "trashed": sum(len(r["trashed"]) for r in run["results"]),
                     "byYou": sum(1 for r in run["results"] if r["differences"]),
                     "stale": outcomes.count("stale"),
@@ -347,16 +358,19 @@ class Session:
         names = {i: (self.items[i].name if i in self.items else i) for i in g["items"]}
         result = {"groupId": g["id"], "domain": g["domain"], "kind": g["kind"], "reason": g["reason"],
                   "outcome": "", "message": "", "differences": describe_differences(g, names),
-                  "before": [], "after": None, "trashed": [], "edited": False}
+                  "before": [], "after": None, "afters": [], "trashed": [], "edited": 0}
+        roles = {i: "trashed" for i in d["trash"]}
+        for m in d["merges"]:
+            for i in m["include"]:
+                roles[i] = "kept" if i == m["keep"] else "trashed"
         for i in g["items"]:
             item = self.items.get(i)
-            role = "untouched"
-            if d["action"] == ACTION_MERGE and i in d["include"]:
-                role = "kept" if i == d["keep"] else "trashed"
             result["before"].append({"id": i, "name": names[i], "username": item.username if item else "",
-                                     "uris": [u["uri"] for u in item.uris] if item else [], "role": role})
+                                     "uris": [u["uri"] for u in item.uris] if item else [],
+                                     "role": roles.get(i, "untouched")})
 
-        changed = [i for i in g["items"] if i not in self.items or self.items[i].revision != g["revisions"].get(i)]
+        pending = [i for i in g["items"] if not any(m.get("done") and i in m["include"] for m in d["merges"])]
+        changed = [i for i in pending if i not in self.items or self.items[i].revision != g["revisions"].get(i)]
         if changed:
             g["status"] = "stale"
             g["note"] = "not applied: item(s) changed in the vault after your review"
@@ -364,47 +378,63 @@ class Session:
             result.update(outcome="stale", message=g["note"])
             return result
 
-        if d["action"] == ACTION_IGNORE:
+        touched = {i for m in d["merges"] for i in m["include"]} | set(d["trash"])
+        if not touched:
             g["status"] = "applied"
             self.data["released"].extend(i for i in g["items"] if i not in self.data["released"])
             result.update(outcome="untouched", message="left untouched")
             return result
 
-        keep = self.items[d["keep"]]
-        payload = build_payload(d, self.items)
-        result["after"] = {"name": payload["name"], "username": self.items[d["usernameFrom"]].username,
-                           "uris": [u["uri"] for u in payload["login"]["uris"]]}
-        try:
-            edited = self.bw.edit_item(keep.id, payload)
-        except BwError as err:
-            g["status"] = "failed"
-            g["note"] = f"edit failed, nothing deleted: {err}"
-            result.update(outcome="failed", message=g["note"])
-            return result
-        result["edited"] = True
-        if edited and keep.passkeys and len((edited.get("login") or {}).get("fido2Credentials") or []) < keep.passkeys:
-            g["status"] = "failed"
-            g["note"] = "passkey lost by bw edit: restore it from the backup; nothing deleted"
-            result.update(outcome="failed", message=g["note"])
-            return result
-        if edited and edited.get("id") == keep.id:
-            self.items[keep.id] = parse_login(edited)
-            g["revisions"][keep.id] = self.items[keep.id].revision
         errors = []
-        for i in d["include"]:
-            if i == keep.id:
+        for m in d["merges"]:
+            if m.get("done"):
                 continue
+            keep = self.items[m["keep"]]
+            payload = build_payload(m, self.items)
+            after = {"name": payload["name"], "username": self.items[m["usernameFrom"]].username,
+                     "uris": [u["uri"] for u in payload["login"]["uris"]]}
+            result["afters"].append(after)
+            result["after"] = result["after"] or after
             try:
-                self.bw.delete_item(i)
-                result["trashed"].append(i)
-                self.items.pop(i, None)
+                edited = self.bw.edit_item(keep.id, payload)
             except BwError as err:
-                errors.append(str(err))
-        excluded = [i for i in g["items"] if i not in d["include"]]
-        self.data["released"].extend(i for i in excluded if i not in self.data["released"])
-        g["status"] = "failed" if errors else "applied"
-        g["note"] = "; ".join(errors)
-        result.update(outcome="partial" if errors else "applied", message=g["note"])
+                errors.append(f"edit failed, nothing deleted: {err}")
+                break
+            result["edited"] += 1
+            if edited and keep.passkeys and len((edited.get("login") or {}).get("fido2Credentials") or []) < keep.passkeys:
+                errors.append("passkey lost by bw edit: restore it from the backup; nothing deleted")
+                break
+            if edited and edited.get("id") == keep.id:
+                self.items[keep.id] = parse_login(edited)
+                g["revisions"][keep.id] = self.items[keep.id].revision
+            for i in m["include"]:
+                if i == keep.id:
+                    continue
+                try:
+                    self.bw.delete_item(i)
+                    result["trashed"].append(i)
+                    self.items.pop(i, None)
+                except BwError as err:
+                    errors.append(str(err))
+            m["done"] = True
+        if not errors:
+            for i in d["trash"]:
+                try:
+                    self.bw.delete_item(i)
+                    result["trashed"].append(i)
+                    self.items.pop(i, None)
+                except BwError as err:
+                    errors.append(str(err))
+        if errors:
+            g["status"] = "failed"
+            g["note"] = "; ".join(errors)
+            result.update(outcome="partial" if result["trashed"] else "failed", message=g["note"])
+            return result
+        left = [i for i in g["items"] if i not in touched]
+        self.data["released"].extend(i for i in left if i not in self.data["released"])
+        g["status"] = "applied"
+        g["note"] = ""
+        result.update(outcome="applied")
         return result
 
     def run(self, run_id: str) -> dict:
