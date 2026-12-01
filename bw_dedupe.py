@@ -11,14 +11,17 @@ import argparse
 import os
 import sys
 import tempfile
+import threading
+import time
 import webbrowser
 from pathlib import Path
 
 from bwdedupe import bwcli, unlock
-from bwdedupe.demo import DemoBw
-from bwdedupe.server import App
-from bwdedupe.state import Session, SessionError
-from bwdedupe.vault import Bw, BwError
+from bwdedupe.server import App, Places
+from bwdedupe.state import SessionError
+from bwdedupe.vault import BwError
+
+IDLE_SECONDS = 15 * 60
 
 
 def main() -> int:
@@ -35,52 +38,52 @@ def main() -> int:
     parser.add_argument("--unlock-helper", nargs=2, metavar=("CALLBACK", "TOKEN"), help=argparse.SUPPRESS)
     args = parser.parse_args()
 
-    exe = "" if args.demo else bwcli.resolve(args.bw, sys.stdin.isatty())
-    if exe == bwcli.DEMO:
-        args.demo, exe = True, ""
-    if args.demo:
-        folder = Path(tempfile.mkdtemp(prefix="bw-dedupe-demo-"))
-        print(f"Demo: made-up vault, changes stay in memory. Work file and reports go to {folder}", flush=True)
-        bw: Bw = DemoBw()
-    else:
-        if not exe:
-            return 2
-        if args.unlock_helper:
-            return unlock.run_helper(exe, *args.unlock_helper)
-        bw = Bw(exe, os.environ.get("BW_SESSION"))
-        folder = data_folder()
-    workfile = args.workfile or folder / "bw-dedupe-session.json"
-    reports = args.reports or folder / ("reports" if args.demo else "bw-dedupe-reports")
+    if args.unlock_helper:
+        exe = bwcli.resolve(args.bw)
+        return unlock.run_helper(exe, *args.unlock_helper) if exe else 2
 
-    session = Session(bw, workfile, reports)
+    demo_folder: list[Path] = []
+
+    def places(demo: bool) -> Places:
+        if demo:
+            if not demo_folder:
+                demo_folder.append(Path(tempfile.mkdtemp(prefix="bw-dedupe-demo-")))
+            folder = demo_folder[0]
+        else:
+            folder = data_folder()
+        return Places(args.workfile or folder / "bw-dedupe-session.json",
+                      args.reports or folder / ("reports" if demo else "bw-dedupe-reports"))
+
+    app = App(None, bwcli.resolve(args.bw) or "", places=places,
+              lock_on_quit=not args.keep_unlocked and not os.environ.get("BW_SESSION"))
     try:
-        if not args.demo and bw.status().get("status") != "unlocked" and sys.stdin.isatty():
-            bw.session = unlock.prompt_session(exe)
-            if not bw.session:
-                print("Vault not unlocked.", file=sys.stderr)
-                return 1
-        print("Loading the vault...", flush=True)
-        session.open()
+        if args.demo:
+            app.choose("demo")
     except (BwError, SessionError) as err:
         print(err, file=sys.stderr)
         return 1
-
-    app = App(session, exe, demo=args.demo,
-              lock_on_quit=not args.demo and not args.keep_unlocked and not os.environ.get("BW_SESSION"))
     app.serve(args.port)
-    if not session.unlocked:
-        app.request_unlock()
-        if app.unlock_error:
-            print(app.unlock_error, file=sys.stderr)
     print(f"Open {app.url}\nPress Ctrl+C or use Quit in the page to stop.", flush=True)
     if not args.no_browser:
         webbrowser.open(app.url)
+    if sys.stdout is None:
+        threading.Thread(target=quit_when_idle, args=(app,), daemon=True).start()
     try:
         app.httpd.serve_forever()
     except KeyboardInterrupt:
         app.shutdown()
     print("Stopped.")
     return 0
+
+
+def quit_when_idle(app: App) -> None:
+    """Without a console window, stop once the page has been closed for a while."""
+    while True:
+        time.sleep(30)
+        running = app.session and app.session.progress.get("running")
+        if not running and time.monotonic() - app.last_seen > IDLE_SECONDS:
+            app.shutdown()
+            return
 
 
 def data_folder() -> Path:
@@ -95,7 +98,7 @@ def data_folder() -> Path:
 
 def pause_on_error(code: int) -> int:
     # A double-clicked Windows executable runs in a console window that closes as soon as it exits.
-    if code and getattr(sys, "frozen", False) and sys.platform == "win32" and sys.stdin.isatty():
+    if code and getattr(sys, "frozen", False) and sys.platform == "win32" and sys.stdin and sys.stdin.isatty():
         input("Press Enter to close this window.")
     return code
 

@@ -1,25 +1,83 @@
 // UI of the duplicate merger. Every vault value is rendered with textContent, never as HTML.
 
-const KIND_LABEL = { rule: "rule", conflict: "conflict", skipped: "skipped by the rule", manual: "your group", rename: "rename" };
-const STATUS_LABEL = { todo: "to review", validated: "validated", stale: "changed in vault", failed: "failed", applied: "applied" };
 const OPEN = new Set(["todo", "validated", "stale", "failed"]);
-const undecided = (g) => !g.suggestion.merges.length && ["conflict", "skipped"].includes(g.kind);
-const untouched = (d) => !d.merges.length && !d.trash.length;
 const FILTERS = [
-  ["review", "To review", (g) => ["todo", "stale", "failed"].includes(g.status)],
-  ["undecided", "Undecided", (g) => OPEN.has(g.status) && undecided(g) && untouched(g.decision)],
-  ["validated", "Validated", (g) => g.status === "validated"],
-  ["applied", "Applied", (g) => g.status === "applied"],
-  ["all", "All", () => true],
+  ["all", "All", null, () => true],
+  ["review", "To review", "pencil", (g) => ["todo", "stale", "failed"].includes(g.status)],
+  ["validated", "Validated", "check", (g) => g.status === "validated"],
+  ["applied", "Applied", "dcheck", (g) => g.status === "applied"],
 ];
+const STATE_TIP = {
+  conflict: ["Needs your choice", "The logins differ (password, TOTP...), so nothing is merged until you decide."],
+  rule: ["Merge suggested", "Same username and password: the rule proposes a merge for you to check."],
+  skipped: ["Left alone by the rule", "These logins are never merged on their own (passkeys on several, for example)."],
+  manual: ["Your group", "You grouped these logins by hand."],
+  rename: ["Rename", "You asked to rename this login after its domain."],
+  validated: ["Validated", "Your decision is saved. It runs when you click Apply."],
+  applied: ["Applied", "Done in the vault. The report lists what changed."],
+  stale: ["Changed in the vault", "A login changed since your review: check the group again."],
+  failed: ["Failed", "Bitwarden refused a change: see the message in the group."],
+};
+const STATE_ICON = { conflict: "split", rule: "join", skipped: "skip", manual: "pencil", rename: "pencil",
+  validated: "check", applied: "dcheck", stale: "warn", failed: "warn" };
+const NOTES_SEPARATOR = "\n\n----\n\n";
+const FIELD_ICON = { 0: "text", 1: "lock", 2: "toggle", 3: "link" };
+
+const pref = (k, v) => {
+  try {
+    if (v === undefined) return localStorage.getItem(`bwdedupe-${k}`);
+    localStorage.setItem(`bwdedupe-${k}`, v);
+  } catch { /* storage blocked: the default applies */ }
+  return null;
+};
 
 const ui = {
   token: "", state: null, view: "review", filter: "review", query: "", selected: null,
-  drafts: {}, saveTimers: {}, revealed: {}, loginQuery: "", loginScope: "free", picked: new Set(), polling: null,
-  history: {}, mode: null, closed: new Set(), dragId: null,
+  drafts: {}, saveTimers: {}, history: {}, revealed: {}, show: { password: false, totp: false },
+  mode: null, preview: null, scroll: 0, names: {}, themeAsk: false, sideClosed: pref("side") === "1", setupKey: "", changeServer: false,
+  loginQuery: "", loginScope: "free", picked: new Set(), polling: null,
 };
 
 // Helpers
+
+const P = {
+  refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.9L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 3.9L20 15"/><path d="M20 20v-5h-5"/>',
+  power: '<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  split: '<path d="M12 20v-6"/><path d="M12 14 6 6"/><path d="m12 14 6-8"/><path d="M6 10V6h4"/><path d="M18 10V6h-4"/>',
+  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  dcheck: '<path d="m2.5 12.5 4.5 4.5 9.5-9.5"/><path d="m12 16.5.5.5 9.5-9.5"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  out: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  trash: '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.5h5v2"/><path d="M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12"/>',
+  grip: '<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g>',
+  down: '<path d="M12 5v14"/><path d="m6.5 13.5 5.5 5.5 5.5-5.5"/>',
+  clip: '<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  skip: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
+  join: '<path d="M8 20v-5l4-4 4 4v5"/><path d="M12 11V4"/><path d="M8.5 7.5 12 4l3.5 3.5"/>',
+  note: '<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/><path d="M9 12h7"/><path d="M9 15.5h7"/>',
+  text: '<path d="M5 6.5h14"/><path d="M12 6.5v12"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+  toggle: '<rect x="3.5" y="7.5" width="17" height="9" rx="4.5"/><circle cx="15.5" cy="12" r="2.2"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5"/><path d="m16 7 2.5 2.5"/><path d="m14 9 2 2"/>',
+  warn: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>',
+  panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+};
+const SVG = "http://www.w3.org/2000/svg";
+function icon(name, cls = "") {
+  const s = document.createElementNS(SVG, "svg");
+  s.setAttribute("class", `ico ${cls}`.trim());
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = P[name]; // static markup, never vault data
+  return s;
+}
 
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -28,7 +86,7 @@ function h(tag, attrs = {}, ...children) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "value") el.value = v;
-    else if (k === "checked" || k === "disabled" || k === "selected") el[k] = Boolean(v);
+    else if (k === "checked" || k === "disabled" || k === "selected" || k === "hidden") el[k] = Boolean(v);
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat(Infinity)) {
@@ -50,6 +108,9 @@ async function api(path, body) {
   return data;
 }
 
+const secret = (id, kind, index = 0) =>
+  api(`/api/secret?item=${encodeURIComponent(id)}&kind=${kind}&index=${index}`).then((r) => r.value);
+
 function toast(message) {
   document.querySelector(".toast")?.remove();
   const el = h("div", { class: "toast" }, message);
@@ -58,41 +119,15 @@ function toast(message) {
 }
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
-const item = (id) => ui.state.items[id] || { id, name: "(not in vault)", username: "", uris: [], missing: true, fields: [] };
+const item = (id) => ui.state.items[id] || { id, name: "(not in vault)", username: "", uris: [], missing: true, fields: [],
+  attachmentFiles: [], domains: [] };
 const groupById = (id) => ui.state.groups.find((g) => g.id === id);
 const decisionOf = (g) => ui.drafts[g.id] || g.decision;
+const day = (iso) => (iso ? iso.slice(0, 10) : "");
 const date = (iso) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
-
 const groupName = (g) => g.domain || g.decision.merges[0]?.name || item(g.items[0]).name;
-
-const ICONS = {
-  refresh: ["M20 11a8 8 0 0 0-14.9-3.9L4 9", "M4 4v5h5", "M4 13a8 8 0 0 0 14.9 3.9L20 15", "M20 20v-5h-5"],
-  power: ["M12 3v8", "M6.3 6.3a8 8 0 1 0 11.4 0"],
-  clock: ["M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17", "M12 7.5V12l3 2"],
-  check: ["m5 12.5 4.5 4.5L19 7.5"],
-  undo: ["M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"],
-  chev: ["m6 9 6 6 6-6"],
-  eye: ["M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z", "M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6"],
-  eyeoff: ["M4 4l16 16", "M9.9 5.7A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4",
-    "M6.4 7.4A16.6 16.6 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.6 9.6 0 0 0 4.2-.9"],
-  out: ["M18 6 6 18", "m6 6 12 12"],
-  trash: ["M4.5 6.5h15", "M9.5 6.5V4.5h5v2", "M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12"],
-  grip: ["M9 6h.01", "M15 6h.01", "M9 12h.01", "M15 12h.01", "M9 18h.01", "M15 18h.01"],
-  folder: ["M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"],
-  split: ["M12 20v-6", "M12 14 6 6", "m12 14 6-8", "M6 10V6h4", "M18 10V6h-4"],
-  neq: ["M5 9h14", "M5 15h14", "M16 5 8 19"],
-};
-const SVG = "http://www.w3.org/2000/svg";
-function svg(tag, attrs, ...kids) {
-  const el = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  el.append(...kids);
-  return el;
-}
-function icon(name, cls = "") {
-  return svg("svg", { class: `ico ${cls}`, viewBox: "0 0 24 24", "aria-hidden": "true" },
-    ...ICONS[name].map((d) => svg("path", { d })));
-}
+const groupState = (g) => (["validated", "applied", "stale", "failed"].includes(g.status) ? g.status : g.kind);
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
 // Data loading
 
@@ -111,23 +146,34 @@ async function load() {
 }
 
 function groupsFiltered() {
-  const test = FILTERS.find((f) => f[0] === ui.filter)[2];
+  const test = FILTERS.find((f) => f[0] === ui.filter)[3];
   const q = ui.query.trim().toLowerCase();
   const order = { stale: 0, failed: 1, todo: 2, validated: 3, applied: 4 };
+  const undecided = (g) => (g.suggestion.merges.length ? 1 : 0);
   return ui.state.groups
     .filter(test)
     .filter((g) => !q || [g.domain, ...g.decision.merges.map((m) => m.name), ...g.items.flatMap((i) => [item(i).name, item(i).username])]
       .some((v) => (v || "").toLowerCase().includes(q)))
-    .sort((a, b) => order[a.status] - order[b.status]
-      || (undecided(a) ? 0 : 1) - (undecided(b) ? 0 : 1)
+    .sort((a, b) => order[a.status] - order[b.status] || undecided(a) - undecided(b)
       || (a.domain || "").localeCompare(b.domain || ""));
 }
+
+// Theme: the system setting until the user picks one
+
+const theme = () => document.documentElement.dataset.theme
+  || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  pref("theme", t);
+  ui.themeAsk = false;
+  render();
+}
+if (pref("theme")) document.documentElement.dataset.theme = pref("theme");
 
 // Rendering
 
 function renderFatal(message) {
-  const app = document.getElementById("app");
-  app.replaceChildren(h("div", { class: "splash" }, h("h1", {}, "Connection lost"),
+  document.getElementById("app").replaceChildren(h("div", { class: "splash" }, h("h1", {}, "Connection lost"),
     h("p", {}, message), h("p", {}, "Restart the tool, then use the link it prints.")));
 }
 
@@ -135,90 +181,199 @@ function render() {
   const app = document.getElementById("app");
   const s = ui.state;
   if (!s.unlocked) {
-    app.replaceChildren(renderLocked());
+    const key = JSON.stringify([s.setup, s.unlockError, s.unlockPending]);
+    if (key === ui.setupKey && app.querySelector(".welcome")) return;
+    ui.setupKey = key;
+    app.replaceChildren(renderSetup());
+    app.querySelector("[autofocus]")?.focus();
     return;
   }
-  const scroll = document.querySelector(".detail, .page")?.scrollTop || 0;
-  const listScroll = document.querySelector(".rows")?.scrollTop || 0;
+  const keep = [".detail", ".side", ".page"].map((sel) => [sel, document.querySelector(sel)?.scrollTop || 0]);
   const body = ui.view === "review" ? renderReview() : ui.view === "logins" ? renderLogins() : renderHistory();
   app.replaceChildren(renderTop(), body);
+  if (ui.themeAsk) app.append(renderThemeAsk());
   if (s.progress && (s.progress.running || s.progress.phase === "finished")) app.append(renderProgress());
-  const d = document.querySelector(".detail, .page");
-  if (d) d.scrollTop = scroll;
-  const r = document.querySelector(".rows");
-  if (r) r.scrollTop = listScroll;
+  for (const [sel, top] of keep) { const el = document.querySelector(sel); if (el) el.scrollTop = top; }
+  afterRender.splice(0).forEach((fn) => fn());
+}
+const afterRender = [];
+
+// Welcome: demo or own vault, then whatever bw needs before the vault opens
+
+function renderSetup() {
+  const st = ui.state.setup || {};
+  const busy = !!st.busy;
+  const back = h("button", { class: "abtn ghost", disabled: busy, onclick: () => setup("choose", { mode: "back" }) }, "Back");
+  const status = [st.busy ? h("p", { class: "note info" }, st.busy) : null, st.error ? h("p", { class: "note err" }, st.error) : null,
+    ui.state.unlockError ? h("p", { class: "note err" }, ui.state.unlockError) : null];
+  let card;
+  if (st.step === "choose") {
+    const choice = (mode, ic, title, text) => h("button", { class: "choice", disabled: busy, onclick: () => setup("choose", { mode }) },
+      icon(ic), h("b", {}, title), h("span", {}, text));
+    card = [h("h1", {}, "Duplicate merger"),
+      h("p", {}, "Review the duplicate logins of a Bitwarden vault and merge them. Nothing changes in the vault until you click Apply."),
+      h("div", { class: "choices" },
+        choice("demo", "pencil", "Try it on demo data", "A made-up vault in memory. Nothing touches a Bitwarden account."),
+        choice("vault", "lock", "Use my Bitwarden vault", "Through the official Bitwarden command-line tool, on this computer only."))];
+  } else if (st.step === "download") {
+    card = [h("h1", {}, "Bitwarden CLI needed"),
+      h("p", {}, "This tool works through bw, the official Bitwarden command-line tool, which is not on this computer. "
+        + "It can download it from Bitwarden's releases on GitHub and check its SHA-256 before saving it."),
+      h("div", { class: "mrow" }, back,
+        h("button", { class: "abtn main", disabled: busy, onclick: () => setup("download", {}) }, icon("down"), "Download bw"))];
+  } else {
+    const loggedIn = st.email;
+    const server = (st.server || "https://vault.bitwarden.com").replace(/^https?:\/\//, "");
+    const form = h("form", { class: "form", onsubmit: (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const body = Object.fromEntries(f.entries());
+      e.target.querySelector("[name=password]").value = "";
+      setup(loggedIn ? "unlock" : "login", body);
+    } });
+    if (!loggedIn) {
+      form.append(h("div", { class: "srv" }, h("span", {}, "Server: ", h("b", {}, server)),
+        h("a", { class: "link", onclick: () => { ui.changeServer = !ui.changeServer; ui.setupKey = ""; render(); } }, ui.changeServer ? "Keep it" : "Change")));
+      if (ui.changeServer) form.append(renderServerChoice(busy));
+      form.append(h("label", {}, "Email", h("input", { name: "email", type: "email", required: true, autocomplete: "username", disabled: busy,
+        value: ui.email || "", oninput: (e) => { ui.email = e.target.value; } })));
+    }
+    form.append(h("label", {}, "Master password", h("input", { name: "password", type: "password", required: true,
+      autocomplete: "current-password", disabled: busy, autofocus: true })));
+    if (!loggedIn && st.needCode) {
+      form.append(h("label", {}, "Two-step login", h("select", { name: "method", disabled: busy },
+        h("option", { value: "0" }, "Authenticator app"), h("option", { value: "1" }, "Email"), h("option", { value: "3" }, "YubiKey"))),
+      h("label", {}, "Code", h("input", { name: "code", autocomplete: "one-time-code", disabled: busy })),
+      h("p", { class: "small" }, "With Email, leave the code empty and log in: Bitwarden sends the code, then type it here."));
+    }
+    form.append(h("div", { class: "mrow" }, back, h("button", { class: "abtn main", disabled: busy }, loggedIn ? "Unlock" : "Log in")));
+    card = [h("h1", {}, loggedIn ? "Unlock your vault" : "Log in to Bitwarden"),
+      h("p", {}, loggedIn ? `Vault of ${st.email}.` : "Your account, through the official Bitwarden command-line tool."),
+      form,
+      h("p", { class: "small" }, "The master password goes from this page to bw on this computer, in memory only. "
+        + "This tool keeps only the session key bw returns, and forgets it when you quit."),
+      st.terminal ? h("p", { class: "small" }, "Another check from Bitwarden, such as a new device code? ",
+        h("a", { class: "link", onclick: async () => { try { await api("/api/unlock", {}); } catch (err) { toast(err.message); } load(); } },
+          st.unlockPending ? "Open the terminal window again" : "Do it in a terminal window")) : null];
+  }
+  return h("div", { class: "welcome" }, h("div", { class: "wcard" }, card, status));
 }
 
-function renderLocked() {
-  const s = ui.state;
-  return h("div", { class: "splash" },
-    h("h1", {}, "Vault locked"),
-    h("p", {}, "A terminal window runs the Bitwarden CLI, which asks for your master password. "
-      + "This tool only receives the session key, kept in memory."),
-    s.unlockPending ? h("p", {}, "Waiting for the terminal window…") : null,
-    s.unlockError ? h("p", { class: "note err" }, s.unlockError) : null,
-    h("button", {
-      class: "btn primary", onclick: async () => {
-        try { await api("/api/unlock", {}); } catch (err) { toast(err.message); }
-        load();
-      },
-    }, s.unlockPending ? "Open the terminal again" : "Unlock in a terminal window"));
+function renderServerChoice(busy) {
+  const url = h("input", { placeholder: "https://vault.example.com", disabled: busy });
+  const pick = (choice) => setup("server", { choice, url: url.value }).then(() => { ui.changeServer = false; });
+  return h("div", { class: "servers" },
+    h("button", { type: "button", class: "abtn ghost", disabled: busy, onclick: () => pick("com") }, "bitwarden.com"),
+    h("button", { type: "button", class: "abtn ghost", disabled: busy, onclick: () => pick("eu") }, "bitwarden.eu"),
+    h("span", { class: "own" }, url, h("button", { type: "button", class: "abtn ghost", disabled: busy, onclick: () => pick("own") }, "Use")));
+}
+
+async function setup(action, body) {
+  try { await api(`/api/setup/${action}`, body); } catch (err) { toast(err.message); }
+  ui.setupKey = "";
+  load();
 }
 
 function renderTop() {
   const s = ui.state;
-  const open = s.groups.filter((g) => g.status !== "applied");
-  const validated = s.groups.filter((g) => g.status === "validated");
-  const applied = s.groups.filter((g) => g.status === "applied").length;
-  const total = s.groups.length || 1;
-  const tab = (id, label) => h("button", { class: ui.view === id ? "on" : "", onclick: () => { ui.view = id; render(); } }, label);
+  const validated = s.groups.filter((g) => g.status === "validated").length;
+  const done = s.groups.filter((g) => g.status === "applied").length;
+  const total = s.groups.length;
+  const tab = (id, label, n) => h("button", { class: ui.view === id ? "on" : "", onclick: () => { ui.view = id; render(); } },
+    label, h("b", {}, n));
+  const dark = theme() === "dark";
   return h("header", { class: "top" },
     h("span", { class: "brand" }, "Duplicate merger"),
     s.demo && h("span", { class: "tag demo", title: "Changes stay in memory and are lost when you quit" }, "Demo vault, made-up data"),
-    h("nav", { class: "tabs" }, tab("review", `Review (${open.length})`), tab("logins", `All logins (${Object.keys(s.items).length})`),
-      tab("history", `History (${s.runs.length})`)),
-    h("div", { class: "progress", title: "applied / validated / total groups" },
-      h("div", { class: "bar" }, h("i", { class: "a", style: `width:${(applied / total) * 100}%` }),
-        h("i", { class: "v", style: `width:${(validated.length / total) * 100}%` })),
-      `${applied} applied · ${validated.length} validated · ${s.groups.length}`),
+    h("nav", { class: "tabs" }, tab("review", "Review", s.groups.filter((g) => g.status !== "applied").length),
+      tab("logins", "All logins", Object.keys(s.items).length), tab("history", "History", s.runs.length)),
+    h("span", { class: "meter", title: `${done} applied, ${validated} validated, ${total} groups`,
+      style: `--p:${total ? ((done + validated) / total) * 100 : 0}%` }, h("i"), `${done + validated}/${total}`),
     h("span", { class: "spacer" }),
+    h("button", { class: "ibtn", title: dark ? "Switch to the light theme" : "Switch to the dark theme",
+      "aria-label": "Switch theme", onclick: () => { if (dark) { ui.themeAsk = true; render(); } else setTheme("dark"); } },
+    icon(dark ? "sun" : "moon")),
     h("button", { class: "ibtn", title: "Sync with Bitwarden", "aria-label": "Sync with Bitwarden", onclick: refresh }, icon("refresh")),
-    h("button", { class: "btn primary", disabled: !validated.length, onclick: openApplyDialog }, icon("check"), "Apply ",
-      h("b", { class: "count" }, validated.length)),
+    h("button", { class: "apply", disabled: !validated, onclick: openApplyDialog }, icon("check"), "Apply", h("b", {}, validated)),
     h("button", { class: "ibtn bare", title: "Quit", "aria-label": "Quit", onclick: quit }, icon("power")));
 }
 
+function renderThemeAsk() {
+  return h("div", { class: "modal-bg", onclick: (e) => { if (e.target === e.currentTarget) { ui.themeAsk = false; render(); } } },
+    h("div", { class: "modal" },
+      h("h3", {}, icon("sun"), "Bright light ahead"),
+      h("p", {}, "Your eyes got used to the dark. The light theme is very white. Squint a little before you continue."),
+      h("div", { class: "mrow" },
+        h("button", { class: "abtn ghost", onclick: () => { ui.themeAsk = false; render(); } }, "Stay in the dark"),
+        h("button", { class: "abtn main", onclick: () => setTheme("light") }, "I'm squinting, go"))));
+}
+
+// Review: list of groups on the left, the selected group on the right
+
 function renderReview() {
   const groups = groupsFiltered();
-  if (!groups.some((g) => g.id === ui.selected)) ui.selected = groups[0]?.id || null;
-  const counts = Object.fromEntries(FILTERS.map(([id, , test]) => [id, ui.state.groups.filter(test).length]));
-  const list = h("aside", { class: "list" },
-    h("div", { class: "filters" },
-      h("input", {
-        class: "search", type: "search", placeholder: "Search domain, name, username", value: ui.query, id: "q",
-        oninput: (e) => { ui.query = e.target.value; rerenderList(); },
-      }),
-      h("div", { class: "chips" }, FILTERS.map(([id, label]) => h("button", {
-        class: `chip ${ui.filter === id ? "on" : ""}`, onclick: () => { ui.filter = id; render(); },
-      }, `${label} ${counts[id]}`)))),
-    h("div", { class: "rows" }, renderRows(groups)));
+  if (!groups.some((g) => g.id === ui.selected)) select(groups[0]?.id || null);
   const g = ui.selected && groupById(ui.selected);
-  return h("div", { class: "main" }, list, h("section", { class: "detail" }, g ? renderGroup(g) : h("div", { class: "empty" },
-    ui.state.groups.length ? "Nothing in this filter." : "No duplicates found. Use All logins to group items by hand.")));
+  return h("div", { class: `body${ui.sideClosed ? " sideclosed" : ""}` }, renderSide(groups),
+    h("section", { class: "detail" }, g ? renderGroup(g) : h("div", { class: "empty" },
+      ui.state.groups.length ? "Nothing in this filter." : "No duplicates found. Use All logins to group items by hand.")));
+}
+
+function select(id) {
+  if (ui.selected !== id) {
+    ui.revealed = {};
+    ui.show = { password: false, totp: false };
+    ui.preview = null;
+    ui.mode = null;
+    ui.scroll = 0;
+  }
+  ui.selected = id;
+}
+
+function renderSide(groups) {
+  const counts = Object.fromEntries(FILTERS.map(([id, , , test]) => [id, ui.state.groups.filter(test).length]));
+  const stip = h("div", { class: "stip", hidden: true });
+  const side = h("aside", { class: `side${ui.sideClosed ? " closed" : ""}` },
+    h("div", { class: "shead" },
+      h("button", { class: "ibtn sidet", title: ui.sideClosed ? "Show the list" : "Hide the list", "aria-label": "Toggle the list",
+        onclick: () => { ui.sideClosed = !ui.sideClosed; pref("side", ui.sideClosed ? "1" : "0"); render(); } }, icon("panel")),
+      h("label", { class: "search" }, icon("search"), h("input", {
+        type: "search", placeholder: "Search", value: ui.query, id: "q", "aria-label": "Search domain, name, username",
+        oninput: (e) => { ui.query = e.target.value; rerenderList(); },
+      }))),
+    h("div", { class: "filters" }, FILTERS.map(([id, label, ic], i) => [
+      h("button", { class: ui.filter === id ? "on" : "", title: label, onclick: () => { ui.filter = id; render(); } },
+        ic ? icon(ic) : `${label} `, counts[id]),
+      i === 0 ? h("i", { class: "fdiv" }) : null])),
+    h("div", { class: "rows" }, renderRows(groups)),
+    stip);
+  side.addEventListener("mouseover", (e) => {
+    const t = e.target.closest(ui.sideClosed ? ".g" : ".g .k");
+    if (!t) { stip.hidden = true; return; }
+    const row = t.closest(".g"), g = groupById(row.dataset.id), [title, text] = STATE_TIP[groupState(g)];
+    if (ui.sideClosed) stip.replaceChildren(h("b", {}, groupName(g)), h("span", {}, `${row.querySelector(".u").textContent} · ${title}`));
+    else stip.replaceChildren(h("b", {}, title), h("span", {}, text));
+    const sr = side.getBoundingClientRect(), gr = row.getBoundingClientRect();
+    stip.style.left = `${ui.sideClosed ? gr.right - sr.left + 8 : gr.right - sr.left - 262}px`;
+    stip.style.top = `${gr.bottom - sr.top + side.scrollTop + 4}px`;
+    stip.hidden = false;
+  });
+  side.addEventListener("mouseleave", () => { stip.hidden = true; });
+  return side;
 }
 
 function renderRows(groups) {
   if (!groups.length) return h("div", { class: "empty" }, "No group.");
   return groups.map((g) => {
     const users = [...new Set(g.items.map((i) => item(i).username).filter(Boolean))];
+    const st = groupState(g);
     return h("div", {
-      class: `row ${g.kind} ${g.status} ${g.id === ui.selected ? "sel" : ""}`, title: STATUS_LABEL[g.status],
-      onclick: () => { ui.selected = g.id; ui.mode = null; render(); },
+      class: `g ${st}${g.id === ui.selected ? " sel" : ""}`, "data-id": g.id,
+      onclick: () => { select(g.id); render(); },
     },
-    h("span", { class: "t" }, groupName(g)),
-    h("span", { class: "k" }, g.status === "validated" || g.status === "applied" ? icon("check")
-      : g.kind === "conflict" ? icon("split") : null, g.items.length),
-    h("span", { class: "s" }, users.join(", ") || "(no username)", g.reason ? ` · ${g.reason}` : ""));
+    h("span", { class: "d" }, groupName(g)),
+    h("span", { class: "k" }, icon(STATE_ICON[st]), g.items.length),
+    h("span", { class: "u" }, users.join(", ") || "(no username)"));
   });
 }
 
@@ -227,48 +382,65 @@ function rerenderList() {
   if (rows) rows.replaceChildren(...[renderRows(groupsFiltered())].flat());
 }
 
-// Group detail: logins of the group, merges drawn as a tree under the merged login
+// Decisions, kept in step with rules.py
 
 function editable(g) { return OPEN.has(g.status) && !ui.state.progress?.running; }
-
+const minimum = (g) => (g.kind === "rename" ? 1 : 2);
 const newest = (ids) => [...ids].sort((a, b) => (item(b).revision || "").localeCompare(item(a).revision || ""));
+let uidSeq = 0;
+const uid = () => `m${Date.now().toString(36)}${(uidSeq += 1)}`;
 
-function chooseKeep(ids) {
+function chooseKeep(ids, attachmentsFrom) {
   const order = newest(ids);
-  return order.find((i) => item(i).passkeys) || order.find((i) => item(i).attachments) || order[0];
+  return order.find((i) => item(i).passkeys) || order.find((i) => i === attachmentsFrom)
+    || order.find((i) => item(i).attachments) || order[0];
 }
 
 function newMerge(g, ids) {
   const order = newest(ids);
   const keep = chooseKeep(ids);
+  const first = [keep, ...order.filter((x) => x !== keep)];
   const notes = [];
   const seen = new Set();
-  for (const i of [keep, ...order.filter((x) => x !== keep)]) {
+  for (const i of first) {
     const label = g.notesLabels[i];
     if (label && !seen.has(label)) { seen.add(label); notes.push(i); }
   }
+  const members = g.items.filter((i) => ids.includes(i));
   return {
-    keep, include: g.items.filter((i) => ids.includes(i)), name: g.domain || item(keep).name, urisFrom: [...ids], uris: [],
+    uid: uid(), keep, include: members, name: item(members[0]).name, nameOf: members[0], urisFrom: [...ids], uris: [],
     usernameFrom: keep, passwordFrom: keep, totpFrom: g.totpLabels[keep] ? keep : order.find((i) => g.totpLabels[i]) || null,
     notesFrom: notes, folderFrom: item(keep).folder ? keep : order.find((i) => item(i).folder) || null,
+    fieldsFrom: first.filter((i) => item(i).fields.length),
+    attachmentsFrom: ids.some((i) => item(i).attachments) ? keep : null,
   };
 }
 
 // Keep each merge consistent after logins move in or out of it.
 function settle(g, d) {
-  const minimum = g.kind === "rename" ? 1 : 2;
-  d.merges = d.merges.filter((m) => m.done || m.include.length >= minimum);
+  const anchor = ui.mode && ui.mode.gid === g.id ? ui.mode.anchor : null;
+  for (const m of d.merges) m.uid ||= uid();
+  d.merges = d.merges.filter((m) => m.done || m.include.length >= minimum(g) || (m.uid === anchor && m.include.length));
   for (const m of d.merges) {
     if (m.done) continue;
     m.include = g.items.filter((i) => m.include.includes(i));
     const inc = (i) => m.include.includes(i);
     const top = newest(m.include)[0];
-    m.keep = chooseKeep(m.include);
+    if (m.nameOf === undefined) m.nameOf = m.include[0];
+    if (m.nameOf !== m.include[0]) {
+      m.nameOf = m.include[0];
+      m.name = ui.names[`${g.id}:${m.nameOf}`] ?? item(m.nameOf).name;
+    }
+    m.keep = chooseKeep(m.include, m.attachmentsFrom);
+    if ("attachmentsFrom" in m || m.include.some((i) => item(i).attachments)) {
+      m.attachmentsFrom = m.include.some((i) => item(i).attachments) ? m.keep : null;
+    }
     if (!inc(m.usernameFrom)) m.usernameFrom = top;
     if (!inc(m.passwordFrom)) m.passwordFrom = top;
-    if (m.totpFrom && !inc(m.totpFrom)) m.totpFrom = null;
-    if (m.folderFrom && !inc(m.folderFrom)) m.folderFrom = null;
+    if (m.totpFrom && !inc(m.totpFrom)) m.totpFrom = newest(m.include).find((i) => g.totpLabels[i]) || null;
+    if (m.folderFrom && !inc(m.folderFrom)) m.folderFrom = newest(m.include).find((i) => item(i).folder) || null;
     m.notesFrom = m.notesFrom.filter(inc);
+    if (m.fieldsFrom) m.fieldsFrom = m.fieldsFrom.filter(inc);
     if (m.urisFrom) {
       m.urisFrom = m.urisFrom.filter(inc);
       if (!m.urisFrom.length) m.urisFrom = [...m.include];
@@ -279,25 +451,75 @@ function settle(g, d) {
 }
 
 const mergeOf = (d, id) => d.merges.find((m) => m.include.includes(id));
+const mergeByUid = (d, key) => d.merges.find((m) => m.uid === key);
 
 function takeOut(d, id) {
   for (const m of d.merges) if (!m.done) m.include = m.include.filter((i) => i !== id);
 }
 
-function addTo(d, m, id) {
+function addTo(g, d, m, id) {
   if (m.include.includes(id)) return;
   takeOut(d, id);
+  d.trash = d.trash.filter((i) => i !== id);
   m.include.push(id);
   if (m.urisFrom) m.urisFrom.push(id);
+  const label = g.notesLabels[id];
+  if (label && !m.notesFrom.some((i) => g.notesLabels[i] === label)) m.notesFrom.push(id);
+  if (m.fieldsFrom && item(id).fields.length) m.fieldsFrom.push(id);
+  if (!m.totpFrom && g.totpLabels[id]) m.totpFrom = id;
+  if (!m.folderFrom && item(id).folder) m.folderFrom = id;
 }
 
 function mergeWith(g, d, id, targetId) {
   const target = mergeOf(d, targetId);
-  if (target) { addTo(d, target, id); return; }
+  if (target) { addTo(g, d, target, id); return; }
   takeOut(d, id);
+  d.trash = d.trash.filter((i) => i !== targetId && i !== id);
   d.merges.push(newMerge(g, [targetId, id]));
 }
 
+function candidates(g, d, anchor) {
+  return [...g.items.filter((i) => !mergeOf(d, i) && !(anchor && mergeByUid(d, anchor)?.include.includes(i))),
+    ...d.merges.filter((m) => !m.done && m.uid !== anchor)];
+}
+
+function stopMode() {
+  const g = ui.mode && groupById(ui.mode.gid);
+  ui.mode = null;
+  if (g && ui.drafts[g.id]) settle(g, ui.drafts[g.id]);
+}
+
+function change(g, fn) {
+  const d = clone(decisionOf(g));
+  (ui.history[g.id] ||= []).push(clone(d));
+  fn(d);
+  settle(g, d);
+  if (ui.mode && (!mergeByUid(d, ui.mode.anchor) || !candidates(g, d, ui.mode.anchor).length)) {
+    ui.mode = null;
+    settle(g, d);
+  }
+  ui.drafts[g.id] = d;
+  if (g.status === "validated") g.status = "todo";
+  render();
+  scheduleSave(g);
+}
+
+function undo(g) {
+  const past = ui.history[g.id];
+  if (!past?.length) return;
+  ui.drafts[g.id] = past.pop();
+  ui.mode = null;
+  if (g.status === "validated") g.status = "todo";
+  render();
+  scheduleSave(g);
+}
+
+function scheduleSave(g) {
+  clearTimeout(ui.saveTimers[g.id]);
+  ui.saveTimers[g.id] = setTimeout(() => save(g, "todo", true), 400);
+}
+
+// The URIs bw edit receives, as rules.rule_uris builds them
 function ruleUris(g, ids) {
   const items = ids.map(item);
   const domain = g.domain || "";
@@ -309,422 +531,622 @@ function ruleUris(g, ids) {
   for (const i of items) for (const u of i.uris) if (!u.domain && !out.includes(u.uri)) out.push(u.uri);
   return out;
 }
-
 const resultUris = (g, m) => (m.urisFrom ? ruleUris(g, m.urisFrom) : m.uris.map((u) => u.uri));
 
-function shortUri(uri) {
-  const match = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)(.*)$/i.exec(uri || "");
-  if (!match) return [uri || "", ""];
-  return [match[1], match[2] === "/" ? "" : match[2]];
+function uriParts(uri) {
+  const match = /^([a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)(.*)$/i.exec(uri || "");
+  const host = match[2] || "";
+  if (!match[1] || /^[\d.]+(:\d+)?$/.test(host)) return { sub: "", base: (uri || "").replace(/^https?:\/\//, ""), path: "" };
+  const labels = host.split(".");
+  const base = labels.slice(-2).join(".");
+  return { sub: labels.length > 2 ? `${labels.slice(0, -2).join(".")}.` : "", base, path: match[3] === "/" ? "" : match[3] };
+}
+
+// Group detail: the logins of the group, each merge drawn as a tree under the merged login
+
+const COLS = {
+  name: { label: "Login", min: 140, max: 280 }, user: { label: "Username", min: 110, max: 280 },
+  uri: { label: "Web address", min: 170, max: 340 }, pw: { label: "Password", min: 210, max: 210 },
+  totp: { label: "TOTP", min: 170, max: 170 }, folder: { label: "Folder", min: 80, max: 190 },
+  notes: { label: "Notes", min: 100, max: 170 }, fields: { label: "Fields", min: 80, max: 240 },
+  atts: { label: "Attachments", min: 110, max: 240 },
+};
+
+function columns(g) {
+  const items = g.items.map(item);
+  const cols = ["name", "user", "uri", "pw"];
+  if (items.some((i) => i.hasTotp)) cols.push("totp");
+  if (items.some((i) => i.folder)) cols.push("folder");
+  if (items.some((i) => i.notesLength)) cols.push("notes");
+  if (items.some((i) => i.fields.length)) cols.push("fields");
+  if (items.some((i) => i.attachments || i.passkeys)) cols.push("atts");
+  return cols;
+}
+
+function palette(keys) {
+  const u = [...new Set(keys)];
+  return new Map(keys.length > 1 ? u.map((k, i) => [k, `var(--s${(i % 6) + 1})`]) : []);
 }
 
 function renderGroup(g) {
   const d = decisionOf(g);
+  for (const m of d.merges) m.uid ||= uid();
   const canEdit = editable(g);
   const mode = ui.mode && ui.mode.gid === g.id ? ui.mode : null;
-  const reasonTag = g.reason ? h("span", { class: `kind ${g.kind}` }, g.kind === "conflict" ? icon("split") : null, g.reason) : null;
-  const head = h("div", { class: "ghead" },
-    h("h2", {}, g.domain || groupName(g)),
-    g.kind === "manual" || g.kind === "rename" ? h("span", { class: "tag" }, KIND_LABEL[g.kind]) : null,
-    reasonTag,
-    g.status !== "todo" ? h("span", { class: `tag ${g.status}` }, STATUS_LABEL[g.status]) : null);
-  const notes = [];
-  if (g.note) notes.push(h("div", { class: g.status === "failed" ? "note err" : "note" }, g.note));
-  if (g.status === "applied") {
-    notes.push(h("div", { class: "note info" }, "Applied. ",
-      g.runId ? h("a", { class: "link", onclick: () => openReport(g.runId) }, "Open the report of this run") : null));
-  }
-
+  const items = g.items.map(item);
   const cols = columns(g);
-  const shell = h("div", { class: "gridshell" });
-  const wrap = h("div", { class: "gridwrap" });
-  const grid = h("div", { class: "grid", style: `--cols:${cols.map((c) => c.width).join(" ")}` });
-  grid.append(h("div", { class: "hrow" }, h("div"), h("div"),
-    cols.slice(2).map((c) => h("div", { class: c.differ ? "diff" : "" }, c.differ ? icon("neq") : null, c.label))));
+  const differAll = (fn) => new Set(g.items.map(fn)).size > 1;
+  const userSame = !differAll((i) => item(i).username.toLowerCase());
+  const UP = items.map((i) => uriParts(i.uris[0]?.uri));
+  const D = { sub: new Set(UP.map((p) => p.sub)).size > 1, base: new Set(UP.map((p) => p.base)).size > 1,
+    path: new Set(UP.map((p) => p.path)).size > 1 };
+  const folderSame = !differAll((i) => item(i).folder);
+  const attKey = (a) => `${a.name}|${a.size}`;
+  const colors = {
+    password: differAll((i) => g.passwordLabels[i]) ? palette(g.items.map((i) => g.passwordLabels[i])) : new Map(),
+    totp: differAll((i) => g.totpLabels[i]) ? palette(g.items.map((i) => g.totpLabels[i]).filter(Boolean)) : new Map(),
+    notes: palette(g.items.map((i) => g.notesLabels[i]).filter(Boolean)),
+    fields: palette(g.items.flatMap((i) => g.fieldLabels[i] || [])),
+    atts: palette(items.flatMap((i) => i.attachmentFiles.map(attKey))),
+  };
+  const anyPasskey = (m) => m.include.some((i) => item(i).passkeys);
 
-  const ctx = { g, d, canEdit, mode, cols };
-  const done = new Set();
-  for (const id of g.items) {
-    const m = mergeOf(d, id);
-    if (m) {
-      if (!done.has(m)) { done.add(m); grid.append(mergeBlock(ctx, m)); }
-    } else grid.append(loginRow(ctx, id, null, false));
+  const dh = h("div", { class: "dhead" }, h("h2", {}, groupName(g)));
+  if (g.reason) dh.append(h("span", { class: `kind ${g.kind}` }, icon(g.kind === "conflict" ? "split" : "skip"), g.reason));
+  if (g.kind === "manual" || g.kind === "rename") dh.append(h("span", { class: "kind mine" }, icon("pencil"), STATE_TIP[g.kind][0]));
+  if (["stale", "failed", "applied"].includes(g.status)) dh.append(h("span", { class: `kind ${g.status}` }, icon(STATE_ICON[g.status]), STATE_TIP[g.status][0]));
+  if (mode) {
+    const am = mergeByUid(d, mode.anchor);
+    dh.append(h("span", { class: "mhint" }, icon("join"),
+      `Check the logins to merge into "${am ? am.name : ""}". Click Done or press Enter to finish.`));
   }
+  const notesEls = [];
+  if (g.note) notesEls.push(h("div", { class: g.status === "failed" ? "note err" : "note" }, g.note));
+  if (g.status === "applied" && g.runId) {
+    notesEls.push(h("div", { class: "note info" }, "Applied. ", h("a", { class: "link", onclick: () => openReport(g.runId) }, "Open the report of this run")));
+  }
+
+  const wrap = h("div", { class: "gridwrap" });
+  const grid = h("div", { class: "grid" });
   wrap.append(grid);
-  shell.append(wrap);
+  const shell = h("div", { class: "gridshell" }, wrap);
   const edge = () => {
-    shell.classList.toggle("scrolled", wrap.scrollLeft > 0);
+    ui.scroll = wrap.scrollLeft;
+    wrap.classList.toggle("scrolled", wrap.scrollLeft > 0);
     shell.classList.toggle("more", wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 2);
   };
   wrap.addEventListener("scroll", edge);
-  requestAnimationFrame(edge);
-  attachPopover(wrap);
-  return h("div", { class: "group" }, head, notes, shell, renderActions(g, d, canEdit));
-}
 
-// Columns: hidden when no login of the group has a value.
-function columns(g) {
-  const items = g.items.map(item);
-  const differ = (values) => new Set(values).size > 1;
-  const cols = [
-    { key: "lead", width: "112px" }, { key: "tree", width: "26px" },
-    { key: "name", label: "Login", width: "minmax(180px, 1.4fr)" },
-    { key: "user", label: "Username", width: "minmax(120px, .8fr)",
-      differ: differ(items.map((i) => (i.username || "").trim().toLowerCase())) },
-    { key: "uri", label: "Web address", width: "minmax(180px, 1.3fr)" },
-    { key: "pw", label: "Password", width: "190px", differ: differ(g.items.map((i) => g.passwordLabels[i] || "")) },
-  ];
-  if (items.some((i) => i.hasTotp)) cols.push({ key: "totp", label: "TOTP", width: "170px", differ: differ(g.items.map((i) => g.totpLabels[i] || "")) });
-  if (items.some((i) => i.notesLength)) cols.push({ key: "notes", label: "Notes", width: "170px", differ: differ(g.items.map((i) => g.notesLabels[i] || "")) });
-  if (items.some((i) => i.folder)) cols.push({ key: "folder", label: "Folder", width: "120px" });
-  if (items.some((i) => i.fields.length || i.attachments || i.passkeys || i.favorite || i.reprompt)) {
-    cols.push({ key: "other", label: "Other", width: "minmax(160px, 1fr)" });
+  grid.append(h("div", { class: "hrow" }, h("div"), h("div"), cols.map((c) => h("div", {}, COLS[c].label,
+    c === "name" ? h("span", { class: "sorth", title: "Sorted by last modified, newest first" }, icon("clock"), icon("down")) : null))));
+
+  // Values
+
+  function chip(kind, id) {
+    const shown = ui.show[kind];
+    const value = ui.revealed[`${id}:${kind}`];
+    const color = colors[kind].get(g[`${kind}Labels`][id]);
+    const v = h("span", { class: "pwv", title: shown ? `Hide the ${kind === "totp" ? "TOTP keys" : "passwords"}` : `Show the ${kind === "totp" ? "TOTP keys" : "passwords"}` },
+      shown && value !== undefined ? value : "••••••••");
+    if (color) v.style.setProperty("--sc", color);
+    v.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (shown || v.classList.contains("arm")) { toggleSecrets(g, kind); return; }
+      v.style.width = `${v.offsetWidth}px`;
+      v.textContent = "Show";
+      v.classList.add("arm");
+    });
+    v.addEventListener("mouseleave", () => {
+      if (!v.classList.contains("arm")) return;
+      v.classList.remove("arm");
+      v.style.width = "";
+      v.textContent = "••••••••";
+    });
+    return h("span", { class: `chip${shown ? " open" : ""}${color ? " tinted" : ""}` }, v);
   }
-  return cols;
-}
-
-function change(g, fn) {
-  const d = clone(decisionOf(g));
-  (ui.history[g.id] ||= []).push(clone(d));
-  fn(d);
-  settle(g, d);
-  ui.mode = null;
-  ui.drafts[g.id] = d;
-  if (g.status === "validated") g.status = "todo";
-  render();
-  clearTimeout(ui.saveTimers[g.id]);
-  ui.saveTimers[g.id] = setTimeout(() => save(g, "todo", true), 400);
-}
-
-function undo(g) {
-  const past = ui.history[g.id];
-  if (!past?.length) return;
-  ui.drafts[g.id] = past.pop();
-  ui.mode = null;
-  if (g.status === "validated") g.status = "todo";
-  render();
-  clearTimeout(ui.saveTimers[g.id]);
-  ui.saveTimers[g.id] = setTimeout(() => save(g, "todo", true), 400);
-}
-
-function rowState(mode, key) {
-  if (!mode) return "";
-  return mode.anchor === key ? " anchor" : mode.chosen.has(key) ? " chosen" : " selectable";
-}
-
-function toggleChosen(key) {
-  ui.mode.chosen.has(key) ? ui.mode.chosen.delete(key) : ui.mode.chosen.add(key);
-  render();
-}
-
-function mergeKey(m) { return `m:${m.include[0]}`; }
-
-function confirmMerge(ctx) {
-  const { g, d, mode } = ctx;
-  const keys = [mode.anchor, ...mode.chosen];
-  change(g, (x) => {
-    const merges = keys.filter((k) => k.startsWith("m:")).map((k) => mergeOf(x, k.slice(2))).filter(Boolean);
-    const logins = keys.filter((k) => !k.startsWith("m:"));
-    const target = merges[0];
-    if (target) {
-      for (const m of merges.slice(1)) for (const id of [...m.include]) addTo(x, target, id);
-      for (const id of logins) addTo(x, target, id);
-    } else {
-      x.trash = x.trash.filter((i) => !logins.includes(i));
-      x.merges.push(newMerge(g, logins));
+  function uriNode(it) {
+    const p = uriParts(it.uris[0]?.uri);
+    const s = h("span", { class: "cell-txt uri-txt", "data-full": it.uris.length > 1 ? it.uris.map((u) => u.uri).join("\n") : null });
+    if (!it.uris.length) s.append(h("span", { class: "same" }, "(none)"));
+    else {
+      if (p.sub) s.append(h("span", { class: D.sub ? "dif" : "same" }, p.sub));
+      s.append(h("span", { class: D.base ? "dif" : "same" }, p.base));
+      if (p.path) s.append(h("span", { class: D.path ? "dif" : "same" }, p.path));
     }
-  });
-  void d;
-}
-
-function mergeButton(ctx, key) {
-  const on = ctx.mode && ctx.mode.anchor === key;
-  if (on) {
-    return [
-      h("button", { class: "mpill on", disabled: !ctx.mode.chosen.size, title: "Merge the checked logins",
-        onclick: (e) => { e.stopPropagation(); confirmMerge(ctx); } }, "Merge"),
-      h("button", { class: "act cancel", title: "Cancel (Esc)", "aria-label": "Cancel",
-        onclick: (e) => { e.stopPropagation(); ui.mode = null; render(); } }, icon("out")),
-    ];
+    return [s, it.uris.length > 1 ? h("em", { class: "same" }, `+${it.uris.length - 1}`) : null];
   }
-  return [h("button", { class: "mpill", title: "Merge with other logins",
-    onclick: (e) => { e.stopPropagation(); ui.mode = { gid: ctx.g.id, anchor: key, chosen: new Set() }; render(); } }, "Merge")];
-}
+  const folderNode = (f) => h("span", { class: `tagf${folderSame ? " same" : ""}` }, icon("folder"), f);
+  const swatch = (c) => { const i = h("i", { class: "sw" }); if (c) i.style.background = c; else i.hidden = true; return i; };
+  function previewButton(key, ic, label, color, open, title) {
+    const b = h("button", { class: `att${ui.preview?.key === key ? " on" : ""}`, title, "data-pk": key },
+      swatch(color), icon(ic), label ? h("small", {}, label) : null);
+    b.addEventListener("click", (e) => { e.stopPropagation(); ui.preview = ui.preview?.key === key ? null : { key, ...open }; render(); if (ui.preview) loadPreview(); });
+    return b;
+  }
+  function notesButton(ids, owner) {
+    ids = ids.filter((i) => g.notesLabels[i]);
+    if (!ids.length) return null;
+    return previewButton(`n:${owner}`, "note", ids.length > 1 ? "merged" : plural(item(ids[0]).notesLines || 1, "line"),
+      ids.length === 1 ? colors.notes.get(g.notesLabels[ids[0]]) : null,
+      { kind: "notes", ids, title: ids.length > 1 ? "Merged notes" : "Note", sub: ids.length > 1 ? `${ids.length} notes` : item(ids[0]).name },
+      "Click to read");
+  }
+  function fieldButtons(ids) {
+    const out = [];
+    const seen = new Set();
+    for (const id of ids) {
+      (item(id).fields || []).forEach((f, n) => {
+        const label = (g.fieldLabels[id] || [])[n];
+        if (seen.has(label)) return;
+        seen.add(label);
+        out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "text", null, colors.fields.get(label),
+          { kind: "field", id, index: n, title: f.name, sub: `custom field · ${item(id).name}` }, `${f.name} (custom field), click to read`));
+      });
+    }
+    return out;
+  }
+  function attButtons(id) {
+    if (!id) return [];
+    const it = item(id);
+    const out = it.attachmentFiles.map((a, n) => previewButton(`a:${id}:${n}`, "clip", null, colors.atts.get(attKey(a)),
+      { kind: "attachment", id, file: a, title: a.name, sub: `${a.size} · attached to ${it.name} (${day(it.revision)})` },
+      `${a.name} (${a.size})`));
+    if (it.passkeys) out.unshift(h("span", { class: "att fld", title: "Passkey: it stays on this login, which is the one kept" }, icon("key")));
+    return out;
+  }
 
-function chooser(key, on) {
-  return h("button", { class: `choose ${on ? "on" : ""}`, title: on ? "Remove from this merge" : "Add to this merge",
-    onclick: (e) => { e.stopPropagation(); toggleChosen(key); } }, icon("check"));
-}
+  // Rows
 
-function dragHandle(ctx, row, id) {
-  const grip = h("span", { class: "grip", title: "Drag onto another login to merge" }, icon("grip"));
-  grip.addEventListener("mousedown", () => { row.draggable = true; });
-  grip.addEventListener("mouseup", () => { row.draggable = false; });
-  row.addEventListener("dragstart", (e) => { ui.dragId = id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", id); });
-  row.addEventListener("dragend", () => { ui.dragId = null; row.draggable = false; });
-  return grip;
-}
+  const grip = () => h("span", { class: "grip" }, icon("grip"));
+  const btn = (cls, ic, title, fn) => h("button", { class: `act-b ${cls}`, title, "aria-label": title,
+    onclick: (e) => { e.stopPropagation(); fn(); } }, icon(ic));
 
-function dropTarget(row, onDrop) {
-  row.addEventListener("dragover", (e) => { if (!ui.dragId) return; e.preventDefault(); row.classList.add("drop"); });
-  row.addEventListener("dragleave", () => row.classList.remove("drop"));
-  row.addEventListener("drop", (e) => {
-    e.preventDefault();
-    row.classList.remove("drop");
-    const id = ui.dragId;
-    ui.dragId = null;
-    if (id) onDrop(id);
-  });
-}
+  function mergePill(key, m) {
+    const on = !!mode && mode.anchor === key;
+    if (on) {
+      return h("button", { class: "act-b mpill on", "aria-pressed": "true", title: "Merge mode is on: check the logins to add here. Click to stop (Esc).",
+        onclick: (e) => { e.stopPropagation(); stopMode(); render(); } }, "Done");
+    }
+    const none = !candidates(g, d, m ? m.uid : null).filter((c) => c !== key).length;
+    return h("button", { class: "act-b mpill", "aria-pressed": "false", "aria-label": "Merge", disabled: none,
+      title: none ? "Nothing left to merge" : "Merge other logins into this one",
+      onclick: (e) => {
+        e.stopPropagation();
+        if (m) { ui.mode = { gid: g.id, anchor: m.uid }; render(); return; }
+        const created = { uid: null };
+        change(g, (x) => {
+          x.trash = x.trash.filter((i) => i !== key);
+          const nm = newMerge(g, [key]);
+          created.uid = nm.uid;
+          ui.mode = { gid: g.id, anchor: nm.uid };
+          x.merges.push(nm);
+        });
+      } }, icon("join"));
+  }
+  function chooser(target) {
+    return h("button", { class: "choose", title: "Add to this merge", onclick: (e) => { e.stopPropagation(); addToAnchor(target); } }, icon("check"));
+  }
+  function addToAnchor(target) {
+    change(g, (x) => {
+      const anchor = mergeByUid(x, ui.mode.anchor);
+      const src = typeof target === "string" ? [target] : [...mergeByUid(x, target.uid).include];
+      for (const id of src) addTo(g, x, anchor, id);
+    });
+  }
 
-function loginRow(ctx, id, m, last) {
-  const { g, d, canEdit, mode } = ctx;
-  const it = item(id);
-  const trashed = !m && d.trash.includes(id);
-  const row = h("div", { class: `r${m ? ` kid${last ? " last" : ""}` : ""}${trashed ? " trashed" : ""}${m ? "" : rowState(mode, id)}` });
-  const lead = h("div", { class: "c lead" });
-  if (canEdit && !m && !mode) {
-    lead.append(dragHandle(ctx, row, id));
-    dropTarget(row, (src) => { if (src !== id) change(g, (x) => mergeWith(g, x, src, id)); });
-  } else lead.append(h("span", { class: "grip" }));
-  if (canEdit && m && !m.done) {
-    lead.append(h("button", { class: "act x", title: "Take out of this merge: left untouched", "aria-label": "Take out",
-      onclick: () => change(g, (x) => takeOut(x, id)) }, icon("out")));
-  } else if (canEdit && !m) {
-    if (mode && mode.anchor !== id) {
-      lead.append(chooser(id, mode.chosen.has(id)));
-      row.addEventListener("click", () => toggleChosen(id));
-    } else {
-      lead.append(...mergeButton(ctx, id));
-      if (!mode) {
-        lead.append(trashed
-          ? h("button", { class: "act t", title: "Keep this login", "aria-label": "Keep", onclick: () => change(g, (x) => { x.trash = x.trash.filter((i) => i !== id); }) }, icon("undo"))
-          : h("button", { class: "act t", title: "Move to the trash", "aria-label": "Move to the trash", onclick: () => change(g, (x) => { x.trash.push(id); }) }, icon("trash")));
+  function loginRow(id, m, last) {
+    const it = item(id);
+    const trashed = !m && d.trash.includes(id);
+    const cand = !!mode && !m && mode.anchor !== id;
+    const live = canEdit && !(m && m.done);
+    const r = h("div", { class: `r${m ? ` kid${last ? " last" : ""}` : ""}${trashed ? " trashed" : ""}${mode && !m && live ? (cand ? " selectable" : " anchor") : ""}`,
+      "data-id": id, "data-drop": live ? (m ? `m:${m.uid}` : `l:${id}`) : null, "data-drag": live && !mode ? id : null });
+    if (cand && live) r.addEventListener("click", () => addToAnchor(id));
+    const lead = h("div", { class: "c lead" }, grip());
+    if (live) {
+      if (m) {
+        if (!mode || mode.anchor === m.uid) {
+          const x = btn("x", "out", "Take out of this merge: left untouched", () => change(g, (y) => takeOut(y, id)));
+          const branch = () => r.querySelector(`.tw path[data-k="${CSS.escape(id)}"]`);
+          x.addEventListener("mouseenter", () => branch()?.classList.add("out"));
+          x.addEventListener("mouseleave", () => branch()?.classList.remove("out"));
+          lead.append(x);
+        }
+      } else if (cand) lead.append(chooser(id));
+      else {
+        if (!mode) {
+          lead.append(trashed ? btn("t", "undo", "Keep this login", () => change(g, (y) => { y.trash = y.trash.filter((i) => i !== id); }))
+            : btn("t", "trash", "Move to the trash", () => change(g, (y) => { y.trash.push(id); })));
+        }
+        const mp = mergePill(id, null);
+        if (!g.items.some((i) => i !== id && !mergeOf(d, i))) mp.style.visibility = "hidden";
+        if (trashed) { mp.disabled = true; mp.title = "Keep this login first"; }
+        lead.append(mp);
       }
     }
-  }
-  const tree = h("div", { class: "c tree" });
-  if (m) {
-    tree.append(svg("svg", { class: "trunk", viewBox: "0 0 26 100", preserveAspectRatio: "none", "aria-hidden": "true" },
-      svg("line", { x1: "11.5", y1: "0", x2: "11.5", y2: "100", "vector-effect": "non-scaling-stroke" })));
-    tree.append(svg("svg", { class: "branch", viewBox: "0 0 30 12", "aria-hidden": "true" }, svg("path", { d: "M11.5 0 Q11.5 10.5 22 10.5 H30" })));
-  }
-  row.append(lead, tree);
+    r.append(lead, h("div", { class: "c tree" }), h("div", { class: "c" }, h("span", { class: "nmwrap" },
+      h("span", { class: "nm" }, it.name), h("span", { class: "mod", title: "Last modified" }, icon("clock"), day(it.revision)))));
 
-  const canPick = canEdit && m && !m.done && !mode;
-  const differ = (key, values) => new Set(values).size > 1;
-  const membersOf = m ? m.include : [];
-  function cell(key, content, pick) {
-    const c = h("div", { class: `c flex ${key}` });
-    if (pick) {
-      const on = pick.on;
-      c.classList.add("pickable");
-      if (!on) c.classList.add("unpicked");
-      c.append(h("button", { class: `pick ${on ? "on" : ""}`, title: on ? "Used in the merged login" : "Use in the merged login",
-        tabindex: "-1" }, icon("check")));
-      c.addEventListener("click", () => change(g, (x) => pick.apply(mergeOf(x, id))));
-    } else if (["uri", "pw", "totp", "notes", "folder", "user"].includes(key)) c.append(h("span", { class: "slot" }));
-    c.append(...[content].flat().filter(Boolean));
-    return c;
-  }
-  const single = (field, values, allowNone) => canPick && differ(field, values) ? {
-    on: m[field] === id,
-    apply: (x) => { x[field] = x[field] === id && allowNone ? null : id; },
-  } : null;
-  const multi = (field, values) => canPick && differ(field, values) ? {
-    on: (m[field] || []).includes(id),
-    apply: (x) => { x[field] = x[field].includes(id) ? x[field].filter((i) => i !== id) : [...x[field], id]; },
-  } : null;
-
-  for (const col of ctx.cols.slice(2)) {
-    if (col.key === "name") {
-      row.append(h("div", { class: "c" }, h("span", { class: "nmwrap" },
-        h("span", { class: "nm cell-txt" }, it.name),
-        h("span", { class: "mod", title: "Last modified" }, icon("clock"), date(it.revision)))));
-    } else if (col.key === "user") {
-      row.append(cell("user", h("span", { class: `cell-txt ${col.differ ? "" : "same"}` }, it.username || "(none)"),
-        single("usernameFrom", membersOf.map((i) => (item(i).username || "").trim().toLowerCase()))));
-    } else if (col.key === "uri") {
-      const [hostPart, path] = shortUri(it.uris[0]?.uri);
-      const full = it.uris.map((u) => u.uri).join("\n");
-      const txt = h("span", { class: "cell-txt", "data-full": it.uris.length > 1 || path ? full : null }, hostPart || "(none)",
-        path ? h("em", {}, path) : null);
-      row.append(cell("uri", [txt, it.uris.length > 1 ? h("em", { class: "same" }, ` +${it.uris.length - 1}`) : null],
-        m && !m.urisFrom ? null : multi("urisFrom", membersOf.map((i) => item(i).uris.map((u) => u.domain || u.uri).join()))));
-    } else if (col.key === "pw") {
-      row.append(cell("pw", secretChip(g, id, "password", g.passwordLabels[id]),
-        single("passwordFrom", membersOf.map((i) => g.passwordLabels[i]))));
-    } else if (col.key === "totp") {
-      row.append(cell("totp", g.totpLabels[id] ? secretChip(g, id, "totp", g.totpLabels[id]) : h("span", { class: "same" }, "none"),
-        single("totpFrom", membersOf.map((i) => g.totpLabels[i] || ""), true)));
-    } else if (col.key === "notes") {
-      row.append(cell("notes", g.notesLabels[id] ? secretChip(g, id, "notes", g.notesLabels[id]) : h("span", { class: "same" }, "none"),
-        g.notesLabels[id] ? multi("notesFrom", membersOf.map((i) => g.notesLabels[i] || "")) : null));
-    } else if (col.key === "folder") {
-      row.append(cell("folder", it.folder ? folderTag(it.folder) : h("span", { class: "same" }, "none"),
-        single("folderFrom", membersOf.map((i) => item(i).folder || ""), true)));
-    } else if (col.key === "other") {
-      const willTrash = trashed || (m && m.keep !== id);
-      row.append(h("div", { class: "c" }, h("span", { class: "cell-txt other" }, otherBits(it, willTrash))));
+    const canPick = live && !!m && !mode;
+    function cell(key, cls, content, pick) {
+      const c = h("div", { class: `c flex ${cls}` });
+      if (pick && m && pick.differ) {
+        const on = pick.on;
+        c.classList.add("pickable", on ? "picked" : "unpicked");
+        c.append(h("button", { class: `pick${on ? " on" : ""}`, title: on ? "Used in the merged login" : "Use in the merged login", tabindex: "-1" }, icon("check")));
+        if (canPick) c.addEventListener("click", (e) => { e.stopPropagation(); change(g, (y) => pick.apply(mergeOf(y, id))); });
+      }
+      c.append(...[content].flat().filter(Boolean));
+      return c;
     }
+    const members = m ? m.include : [];
+    const differ = (fn) => new Set(members.map(fn)).size > 1;
+    const single = (field, fn, fallback) => ({
+      differ: differ(fn), on: m && m[field] === id,
+      apply: (x) => { x[field] = x[field] === id ? (fallback ? fallback(x) : id) : id; },
+    });
+    const multi = (field, fn, show = true) => ({
+      differ: show && !!m && !!m[field] && differ(fn), on: m && (m[field] || []).includes(id),
+      apply: (x) => { x[field] = x[field].includes(id) ? x[field].filter((i) => i !== id) : [...x[field], id]; },
+    });
+    const without = (fn) => (x) => x.include.find((i) => !fn(i)) || null;
+    for (const c of cols.slice(1)) {
+      if (c === "user") r.append(cell(c, userSame ? "same" : "dif", h("span", { class: "cell-txt" }, it.username || "(none)"), single("usernameFrom", (i) => item(i).username.toLowerCase())));
+      else if (c === "uri") r.append(cell(c, "uri", uriNode(it), multi("urisFrom", (i) => item(i).uris.map((u) => u.domain || u.uri).join())));
+      else if (c === "pw") r.append(cell(c, "pwc", chip("password", id), single("passwordFrom", (i) => g.passwordLabels[i])));
+      else if (c === "totp") {
+        r.append(cell(c, "pwc", g.totpLabels[id] ? chip("totp", id) : null,
+          single("totpFrom", (i) => g.totpLabels[i] || "", without((i) => g.totpLabels[i]))));
+      } else if (c === "folder") {
+        r.append(cell(c, "", it.folder ? folderNode(it.folder) : null, single("folderFrom", (i) => item(i).folder || "", without((i) => item(i).folder))));
+      } else if (c === "notes") r.append(cell(c, "", notesButton([id], id), multi("notesFrom", (i) => g.notesLabels[i] || "", !!g.notesLabels[id])));
+      else if (c === "fields") r.append(cell(c, "other", fieldButtons([id]), multi("fieldsFrom", (i) => (g.fieldLabels[i] || []).join(), it.fields.length > 0)));
+      else if (c === "atts") {
+        const p = single("attachmentsFrom", (i) => item(i).attachmentFiles.map(attKey).join());
+        if (m && anyPasskey(m)) p.differ = false;
+        r.append(cell(c, "other", attButtons(id), m && m.attachmentsFrom !== undefined ? p : null));
+      }
+    }
+    return r;
   }
-  return row;
-}
 
-function otherBits(it, willTrash) {
-  const bits = [];
-  if (it.passkeys) bits.push(h("span", { class: willTrash ? "risk" : "" }, "passkey"));
-  if (it.attachments) bits.push(h("span", { class: willTrash ? "risk" : "" }, `${it.attachments} attachment(s)`));
-  for (const f of it.fields) bits.push(h("span", {}, `field: ${f}`));
-  if (it.favorite) bits.push(h("span", {}, "favorite"));
-  if (it.reprompt) bits.push(h("span", {}, "re-prompt"));
-  return bits.flatMap((b, i) => (i ? [" · ", b] : [b]));
-}
-
-const folderTag = (name) => h("span", { class: "tagf" }, icon("folder"), name);
-
-function secretChip(g, id, kind, letter) {
-  const key = `${id}:${kind}`;
-  const shown = ui.revealed[key];
-  const color = letter ? (letter.charCodeAt(0) - 65) % 6 : 0;
-  const text = shown !== undefined ? (kind === "notes" ? shown.split("\n")[0] : shown) : "••••••••";
-  return h("span", { class: `chip-s ${shown !== undefined ? "open" : ""}` },
-    h("i", { class: `sw s${color}` }),
-    h("span", { class: "cell-txt", "data-full": shown !== undefined && kind === "notes" ? shown : null }, text),
-    h("button", {
-      class: "eye", title: shown !== undefined ? "Hide" : "Show", "aria-label": shown !== undefined ? "Hide" : "Show",
-      onclick: async (e) => {
-        e.stopPropagation();
-        if (shown !== undefined) { delete ui.revealed[key]; render(); return; }
-        try {
-          ui.revealed[key] = (await api(`/api/secret?item=${encodeURIComponent(id)}&kind=${kind}`)).value;
-          render();
-        } catch (err) { toast(err.message); }
+  function mergeBlock(m) {
+    const live = canEdit && !m.done;
+    const block = h("div", { class: `merge${m.done ? " done" : ""}`, "data-mid": m.uid });
+    const isAnchor = !!mode && mode.anchor === m.uid;
+    const cand = !!mode && !isAnchor && live;
+    const head = h("div", { class: `r head${isAnchor ? " anchor" : cand ? " selectable" : ""}`, "data-drop": live ? `m:${m.uid}` : null });
+    if (cand) head.addEventListener("click", () => addToAnchor(m));
+    const lead = h("div", { class: "c lead" }, h("span", { class: "grip" }));
+    if (live && g.kind !== "rename") lead.append(cand ? chooser(m) : mergePill(m.uid, m));
+    else lead.append(h("span", { class: "act-b mpill static", title: m.done ? "Already applied" : "Merged login" }, icon("join")));
+    head.append(lead, h("div", { class: "c tree" }), h("div", { class: "c" }, h("input", {
+      class: "nmi", value: m.name, disabled: !live, title: "Name of the merged login", "aria-label": "Name of the merged login",
+      onclick: (e) => e.stopPropagation(), onpointerdown: (e) => e.stopPropagation(),
+      onchange: (e) => {
+        const name = e.target.value.trim() || m.name;
+        ui.names[`${g.id}:${m.include[0]}`] = name;
+        change(g, (x) => { mergeByUid(x, m.uid).name = name; });
       },
-    }, icon(shown !== undefined ? "eyeoff" : "eye")));
+    })));
+    const src = (field) => (m[field] ? item(m[field]) : null);
+    for (const c of cols.slice(1)) {
+      if (c === "user") head.append(h("div", { class: `c flex ${userSame ? "same" : ""}` }, h("span", { class: "cell-txt" }, src("usernameFrom")?.username || "")));
+      else if (c === "uri") {
+        const uris = resultUris(g, m);
+        const hosts = [...new Set(uris.map((u) => { const p = uriParts(u); return p.sub + p.base; }))];
+        head.append(h("div", { class: "c flex uri" }, h("span", { class: "cell-txt", "data-full": uris.length > 1 ? uris.join("\n") : null }, hosts[0] || ""),
+          uris.length > 1 ? h("em", { class: "same" }, `+${uris.length - 1}`) : null));
+      } else if (c === "pw") head.append(h("div", { class: "c flex pwc" }, chip("password", m.passwordFrom)));
+      else if (c === "totp") head.append(h("div", { class: "c flex pwc" }, m.totpFrom ? chip("totp", m.totpFrom) : null));
+      else if (c === "folder") head.append(h("div", { class: "c flex" }, src("folderFrom")?.folder ? folderNode(src("folderFrom").folder) : null));
+      else if (c === "notes") head.append(h("div", { class: "c flex" }, notesButton(m.notesFrom, m.uid)));
+      else if (c === "fields") head.append(h("div", { class: "c flex other" }, fieldButtons(m.fieldsFrom || m.include)));
+      else if (c === "atts") head.append(h("div", { class: "c flex other" }, attButtons(m.attachmentsFrom || (item(m.keep).passkeys ? m.keep : null))));
+    }
+    block.append(head);
+    m.include.forEach((id, i) => block.append(loginRow(id, m, i === m.include.length - 1)));
+    return block;
+  }
+
+  const done = new Set();
+  for (const id of g.items) {
+    const m = mergeOf(d, id);
+    if (m) { if (!done.has(m)) { done.add(m); grid.append(mergeBlock(m)); } }
+    else grid.append(loginRow(id, null, false));
+  }
+
+  dragRows(g, d, grid, wrap);
+  const detail = h("div", { class: "group" }, dh, notesEls, shell, h("div", { class: "gap" }));
+  const tip = h("div", { class: "tip", hidden: true });
+  attachOverflowTip(wrap, tip);
+  afterRender.push(() => {
+    fitColumns(grid, cols);
+    wrap.scrollLeft = ui.scroll;
+    edge();
+    drawTrees(grid);
+    grid.querySelectorAll(".r.trashed > .c").forEach((c) => { c.style.backgroundPosition = `${-c.offsetLeft}px 0`; });
+    placePreview();
+  });
+  return [detail, tip, renderPreview(), renderActions(g, d, canEdit)];
 }
 
-function mergeBlock(ctx, m) {
-  const { g, canEdit, mode } = ctx;
-  const key = mergeKey(m);
-  const closed = ui.closed.has(`${g.id}:${key}`);
-  const block = h("div", { class: `merge${closed ? " closed" : ""}${m.done ? " done" : ""}` });
-  const head = h("div", { class: `r head${rowState(mode, key)}` });
-  if (canEdit && !m.done && !mode) dropTarget(head, (src) => change(g, (x) => addTo(x, mergeOf(x, m.include[0]), src)));
-  const lead = h("div", { class: "c lead" }, h("span", { class: "grip" }),
-    h("button", { class: "act fold", title: closed ? "Expand" : "Collapse", "aria-label": closed ? "Expand" : "Collapse",
-      onclick: (e) => { e.stopPropagation(); closed ? ui.closed.delete(`${g.id}:${key}`) : ui.closed.add(`${g.id}:${key}`); render(); } },
-    icon("chev")));
-  if (canEdit && !m.done && g.kind !== "rename") {
-    if (mode && mode.anchor !== key) {
-      lead.append(chooser(key, mode.chosen.has(key)));
-      head.addEventListener("click", () => toggleChosen(key));
-    } else lead.append(...mergeButton(ctx, key));
+async function toggleSecrets(g, kind) {
+  if (ui.show[kind]) {
+    ui.show[kind] = false;
+    for (const k of Object.keys(ui.revealed)) if (k.endsWith(`:${kind}`)) delete ui.revealed[k];
+    render();
+    return;
   }
-  const tree = h("div", { class: "c tree" },
-    svg("svg", { class: "trunk", viewBox: "0 0 26 100", preserveAspectRatio: "none", "aria-hidden": "true" },
-      svg("line", { x1: "11.5", y1: "0", x2: "11.5", y2: "100", "vector-effect": "non-scaling-stroke" })),
-    svg("svg", { class: "hubs", viewBox: "0 0 23 20", "aria-hidden": "true" },
-      svg("circle", { class: "ring", cx: "11.5", cy: "10", r: "8.5" }), svg("circle", { class: "hub", cx: "11.5", cy: "10", r: "5" })));
-  head.append(lead, tree);
-  const src = (field) => (m[field] ? item(m[field]) : null);
-  for (const col of ctx.cols.slice(2)) {
-    if (col.key === "name") {
-      head.append(h("div", { class: "c" }, h("input", {
-        class: "nmi", value: m.name, disabled: !canEdit || m.done, title: "Name of the merged login", "aria-label": "Name of the merged login",
-        onclick: (e) => e.stopPropagation(),
-        onchange: (e) => change(g, (x) => { mergeOf(x, m.include[0]).name = e.target.value.trim() || m.name; }),
-      })));
-    } else if (col.key === "user") {
-      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }), h("span", { class: "cell-txt" }, src("usernameFrom")?.username || "")));
-    } else if (col.key === "uri") {
-      const uris = resultUris(g, m);
-      const [hostPart] = shortUri(uris[0]);
-      head.append(h("div", { class: "c flex uri" }, h("span", { class: "slot" }),
-        h("span", { class: "cell-txt", "data-full": uris.length > 1 ? uris.join("\n") : null }, hostPart),
-        uris.length > 1 ? h("em", { class: "same" }, ` +${uris.length - 1}`) : null));
-    } else if (col.key === "pw") {
-      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }), secretChip(g, m.passwordFrom, "password", g.passwordLabels[m.passwordFrom])));
-    } else if (col.key === "totp") {
-      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }),
-        m.totpFrom ? secretChip(g, m.totpFrom, "totp", g.totpLabels[m.totpFrom]) : h("span", { class: "same" }, "none")));
-    } else if (col.key === "notes") {
-      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }),
-        m.notesFrom.length ? h("span", { class: "chip-s" }, m.notesFrom.map((i) => h("i", { class: `sw s${(g.notesLabels[i].charCodeAt(0) - 65) % 6}` })),
-          h("span", { class: "same" }, m.notesFrom.length > 1 ? ` ${m.notesFrom.length} notes` : " ")) : h("span", { class: "same" }, "none")));
-    } else if (col.key === "folder") {
-      head.append(h("div", { class: "c flex" }, h("span", { class: "slot" }), m.folderFrom ? folderTag(item(m.folderFrom).folder) : null));
-    } else if (col.key === "other") {
-      const fields = [...new Set(m.include.flatMap((i) => item(i).fields))];
-      head.append(h("div", { class: "c" }, h("span", { class: "cell-txt other" }, fields.map((f) => `field: ${f}`).join(" · "))));
-    }
-  }
-  block.append(head);
-  m.include.forEach((id, i) => block.append(loginRow(ctx, id, m, i === m.include.length - 1)));
-  return block;
+  try {
+    const ids = g.items.filter((i) => (kind === "totp" ? g.totpLabels[i] : g.passwordLabels[i]) !== undefined);
+    const values = await Promise.all(ids.map((i) => secret(i, kind)));
+    ids.forEach((i, n) => { ui.revealed[`${i}:${kind}`] = values[n]; });
+    ui.show[kind] = true;
+  } catch (err) { toast(err.message); }
+  render();
+}
+
+// Preview of a note, a custom field or an attachment, under the chip that opened it
+
+async function loadPreview() {
+  const p = ui.preview;
+  if (!p || p.body !== undefined || p.kind === "attachment") return;
+  try {
+    let body;
+    if (p.kind === "notes") body = (await Promise.all(p.ids.map((i) => secret(i, "notes")))).join(NOTES_SEPARATOR);
+    else body = await secret(p.id, "field", p.index);
+    if (ui.preview === p) { p.body = body; render(); }
+  } catch (err) { toast(err.message); }
+}
+
+function renderPreview() {
+  const p = ui.preview;
+  if (!p) return null;
+  const ic = p.kind === "notes" ? "note" : p.kind === "field" ? "lock" : "clip";
+  let body;
+  if (p.kind === "attachment") body = h("p", { class: "small" }, "Attachments are not opened here: bw would have to write the file to disk.");
+  else body = p.body === undefined ? h("p", { class: "small" }, "Reading from the vault…") : h("pre", {}, p.body || "(empty)");
+  return h("div", { class: "pv", "data-for": p.key },
+    h("div", { class: "pvh" }, icon(ic), h("div", { style: "flex:1;min-width:0" }, h("h3", {}, p.title), h("div", { class: "sub" }, p.sub)),
+      h("button", { class: "ibtn bare", title: "Close (Esc)", "aria-label": "Close", onclick: () => { ui.preview = null; render(); } }, icon("out"))),
+    h("div", { class: "pbody" }, body),
+    p.kind === "attachment" ? null : h("div", { class: "pvf" }, "Read from the vault into memory for this preview. Nothing is written to disk."));
+}
+
+function placePreview() {
+  const pv = document.querySelector(".pv");
+  if (!pv) return;
+  const det = document.querySelector(".detail");
+  const a = det.querySelector(`[data-pk="${CSS.escape(pv.dataset.for)}"]`);
+  if (!a) { ui.preview = null; pv.remove(); return; }
+  const dr = det.getBoundingClientRect(), ar = a.getBoundingClientRect(), rr = a.closest(".r").getBoundingClientRect();
+  const W = pv.offsetWidth, H = pv.offsetHeight;
+  pv.style.left = `${Math.max(16, Math.min(ar.right - dr.left - W, det.clientWidth - W - 16))}px`;
+  const below = rr.bottom - dr.top + det.scrollTop + 6;
+  pv.style.top = `${below + H < det.scrollHeight - 80 || rr.top - dr.top < H + 12 ? below : rr.top - dr.top + det.scrollTop - H - 6}px`;
 }
 
 // Full text over a cell whose content is cut, or over a multi-line value
-function attachPopover(wrap) {
-  let tip = null;
+function attachOverflowTip(wrap, tip) {
   wrap.addEventListener("mouseover", (e) => {
-    const t = e.target.closest?.(".cell-txt");
-    if (!t) return;
+    const t = e.target.closest(".cell-txt, .nm");
+    if (!t || document.querySelector(".dragging-row")) return;
     const full = t.dataset.full;
     if (!full && t.scrollWidth <= t.clientWidth) return;
+    const det = wrap.closest(".detail");
+    tip.classList.toggle("uri", t.classList.contains("uri-txt"));
     const cellEl = t.closest(".c");
-    const cr = cellEl.getBoundingClientRect();
-    const tr = t.getBoundingClientRect();
-    const wr = wrap.getBoundingClientRect();
+    const dr = det.getBoundingClientRect(), cr = cellEl.getBoundingClientRect(), tr = t.getBoundingClientRect();
     const cs = getComputedStyle(t);
-    tip?.remove();
-    tip = h("div", { class: "tip" }, full || t.textContent);
-    Object.assign(tip.style, {
-      font: cs.font, color: cs.color, letterSpacing: cs.letterSpacing,
-      left: `${tr.left - 11}px`, top: `${cr.top}px`, minWidth: `${cr.right - tr.left + 11}px`,
-      maxWidth: `${wr.right - tr.left + 3}px`, minHeight: `${cr.height}px`,
-    });
-    document.body.append(tip);
-    const leave = (ev) => {
-      if (ev.relatedTarget && cellEl.contains(ev.relatedTarget)) return;
-      tip?.remove();
-      tip = null;
-      cellEl.removeEventListener("mouseleave", leave);
-    };
-    cellEl.addEventListener("mouseleave", leave);
+    if (full) tip.textContent = full;
+    else tip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
+    const bg = getComputedStyle(cellEl).backgroundColor;
+    tip.style.background = bg && bg !== "rgba(0, 0, 0, 0)" ? bg : "";
+    Object.assign(tip.style, { font: cs.font, color: cs.color, letterSpacing: cs.letterSpacing, lineHeight: cs.lineHeight,
+      left: `${tr.left - dr.left - 11}px`, top: `${tr.top - dr.top + det.scrollTop - 9}px`, maxWidth: `${cr.right - tr.left + 11}px` });
+    tip.hidden = false;
   });
-  wrap.addEventListener("scroll", () => { tip?.remove(); tip = null; });
+  wrap.addEventListener("mouseout", (e) => {
+    if (!e.relatedTarget?.closest || e.relatedTarget.closest(".c") !== e.target.closest(".c")) tip.hidden = true;
+  });
+  wrap.addEventListener("scroll", () => { tip.hidden = true; });
 }
 
-function summary(d) {
-  const merges = d.merges.filter((m) => !m.done);
-  const trash = merges.reduce((n, m) => n + m.include.length - 1, 0) + d.trash.length;
+function fitColumns(grid, cols) {
+  grid.style.setProperty("--cols", `84px 0px repeat(${cols.length}, max-content)`);
+  const ctx = document.createElement("canvas").getContext("2d");
+  const w = cols.map((c) => COLS[c].min);
+  for (const r of grid.querySelectorAll(".hrow, .r")) {
+    [...r.children].slice(2).forEach((c, i) => {
+      if (i >= cols.length) return;
+      let need = c.offsetWidth + 2;
+      const inp = c.querySelector("input");
+      if (inp) { ctx.font = getComputedStyle(inp).font; need = Math.ceil(ctx.measureText(inp.value).width) + 84; }
+      w[i] = Math.max(w[i], Math.min(COLS[cols[i]].max, need));
+    });
+  }
+  grid.style.setProperty("--cols", ["84px", "0px", ...w.map((x) => `${x}px`)].join(" "));
+}
+
+/* one SVG per row, with dash offsets that keep every branch in phase with the trunk it leaves */
+function drawTrees(grid) {
+  const X = 37, Rr = 10.5, END = 96;
+  const delay = `${-(performance.now() % 1000)}ms`;
+  const svgIn = (row, paths) => {
+    const s = document.createElementNS(SVG, "svg"), ht = row.offsetHeight;
+    s.setAttribute("class", "tw");
+    s.setAttribute("width", END + 4);
+    s.setAttribute("height", ht);
+    s.setAttribute("viewBox", `0 0 ${END + 4} ${ht}`);
+    s.style.setProperty("--d", delay);
+    for (const [dd, o, key] of paths) {
+      const p = document.createElementNS(SVG, "path");
+      p.setAttribute("d", dd);
+      p.style.setProperty("--o", `${o}px`);
+      if (key) p.dataset.k = key;
+      s.append(p);
+    }
+    row.querySelector(".c.lead").prepend(s);
+  };
+  grid.querySelectorAll("svg.tw").forEach((s) => s.remove());
+  const trees = [...grid.querySelectorAll(".merge")].map((b) => [b.querySelector(".r.head"),
+    [...b.querySelectorAll(".r.kid, .r.ghost")].filter((r) => r.style.display !== "none"), 16]);
+  const lone = grid.querySelector(".r.drop-into:not(.head)");
+  if (lone?.nextElementSibling?.classList.contains("ghost")) trees.push([lone, [lone.nextElementSibling], 13]);
+  for (const [head, kids, gap] of trees) {
+    if (!kids.length) continue;
+    const top0 = head.getBoundingClientRect().top;
+    const y0 = head.offsetHeight / 2 + gap;
+    svgIn(head, [[`M${X} ${y0} V${head.offsetHeight}`, 0]]);
+    kids.forEach((kid, i) => {
+      const top = kid.getBoundingClientRect().top - top0, ht = kid.offsetHeight, c = ht / 2;
+      const last = i === kids.length - 1;
+      svgIn(kid, [[`M${X} 0 V${last ? c - Rr : ht}`, top - y0],
+        [`M${X} ${c - Rr} Q${X} ${c} ${X + Rr} ${c} H${END}`, top + c - Rr - y0, kid.dataset.id]]);
+    });
+  }
+}
+
+/* one gesture for two jobs: past a small dead zone, the dominant direction decides
+   between scrolling the table (horizontal) and moving the login (vertical) */
+let noClick = false;
+document.addEventListener("click", (e) => { if (noClick) { e.stopPropagation(); e.preventDefault(); noClick = false; } }, true);
+
+function dragRows(g, d, grid, wrap) {
+  let drag = null, over = null;
+  const validKey = (key) => {
+    if (!drag || !key) return false;
+    const v = key.slice(2);
+    if (key[0] === "l") return v !== drag.id;
+    const m = mergeByUid(d, v);
+    return !!m && !m.include.includes(drag.id);
+  };
+  function clearPreview() {
+    over = null;
+    grid.querySelectorAll(".ghost").forEach((e) => e.remove());
+    if (drag) drag.row.style.display = "";
+    grid.querySelectorAll(".drop-into").forEach((e) => e.classList.remove("drop-into"));
+    drawTrees(grid);
+  }
+  function showPreview(key) {
+    clearPreview();
+    over = key;
+    const v = key.slice(2);
+    let after;
+    if (key[0] === "l") {
+      after = grid.querySelector(`.r[data-drop="${CSS.escape(key)}"]`);
+      after.classList.add("drop-into");
+    } else {
+      const block = grid.querySelector(`.merge[data-mid="${CSS.escape(v)}"]`);
+      block.querySelector(".r.head").classList.add("drop-into");
+      after = block.lastElementChild;
+    }
+    const src = drag.row, ghost = src.cloneNode(true);
+    ghost.style.height = `${src.offsetHeight}px`;
+    ghost.style.boxSizing = "border-box";
+    ghost.className = "r ghost";
+    ghost.removeAttribute("data-drag");
+    ghost.removeAttribute("data-id");
+    ghost.dataset.drop = key;
+    ghost.querySelector(".lead").replaceChildren();
+    ghost.querySelectorAll(".pick").forEach((e) => e.remove());
+    after.after(ghost);
+    drag.row.style.display = "none";
+    drawTrees(grid);
+  }
+  grid.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("input, button")) return;
+    const row = e.target.closest(".r[data-drag]");
+    const s = { x: e.clientX, y: e.clientY, sl: wrap.scrollLeft, mode: null };
+    const move = (ev) => {
+      const dx = ev.clientX - s.x, dy = ev.clientY - s.y;
+      if (!s.mode) {
+        if (Math.hypot(dx, dy) < 6) return;
+        s.mode = Math.abs(dx) > Math.abs(dy) ? "scroll" : row ? "drag" : "none";
+        if (s.mode === "drag") {
+          const rr = row.getBoundingClientRect();
+          drag = { id: row.dataset.drag, row, top: rr.top, bottom: rr.bottom };
+          row.classList.add("lifted");
+          document.getElementById("app").classList.add("dragging-row");
+        }
+      }
+      if (s.mode === "scroll") wrap.scrollLeft = Math.round(s.sl - dx);
+      if (s.mode !== "drag") return;
+      ev.preventDefault();
+      if (ev.clientY >= drag.top && ev.clientY < drag.bottom) {
+        if (over) clearPreview();
+        drag.row.classList.remove("leaving");
+        return;
+      }
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+      const inGrid = hit?.closest(".grid");
+      const key = inGrid && hit.closest("[data-drop]")?.dataset.drop;
+      drag.row.classList.toggle("leaving", !inGrid && !!mergeOf(d, drag.id));
+      if (!validKey(key)) { if (over) clearPreview(); return; }
+      if (key !== over) showPreview(key);
+    };
+    const up = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      if (!s.mode) return;
+      noClick = true;
+      setTimeout(() => { noClick = false; }, 0);
+      if (s.mode !== "drag") return;
+      const key = over, id = drag.id, leaving = drag.row.classList.contains("leaving");
+      clearPreview();
+      drag.row.classList.remove("lifted", "leaving");
+      document.getElementById("app").classList.remove("dragging-row");
+      drag = null;
+      if (key) {
+        const v = key.slice(2);
+        change(g, (x) => (key[0] === "l" ? mergeWith(g, x, id, v) : addTo(g, x, mergeByUid(x, v), id)));
+      } else if (leaving) change(g, (x) => takeOut(x, id));
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  });
+}
+
+// Footer
+
+function summary(g, d) {
+  const merges = d.merges.filter((m) => !m.done && m.include.length >= minimum(g));
   const parts = [];
-  if (merges.length) parts.push(`${merges.length} merge${merges.length > 1 ? "s" : ""}`);
-  if (trash) parts.push(`${trash} to trash`);
+  if (merges.length) parts.push(g.kind === "rename" ? "rename" : plural(merges.length, "merge"));
+  if (d.trash.length) parts.push(`${d.trash.length} removed`);
   return parts.join(" · ") || "no change";
 }
 
 function renderActions(g, d, canEdit) {
-  if (!canEdit) return null;
-  return h("div", { class: "actions" },
-    h("button", { class: "btn primary validate", onclick: () => validate(g, true) }, icon("check"),
-      g.status === "validated" ? "Validated" : "Validate", h("small", {}, summary(d))),
-    g.status === "validated" ? h("button", { class: "btn", onclick: () => save(g, "todo") }, "Unvalidate") : null,
-    h("button", { class: "ibtn", title: "Undo (Ctrl+Z)", "aria-label": "Undo", disabled: !ui.history[g.id]?.length, onclick: () => undo(g) }, icon("undo")),
-    h("span", { class: "spacer" }),
-    h("span", { class: "small" }, h("span", { class: "kbd" }, "V"), " validate  ", h("span", { class: "kbd" }, "J"), " ",
-      h("span", { class: "kbd" }, "K"), " next / previous"));
+  const keys = h("span", { class: "keys" }, h("span", { class: "kbd" }, "V"), " validate ", h("span", { class: "kbd" }, "J"),
+    h("span", { class: "kbd" }, "K"), " next / previous");
+  if (!canEdit) return h("div", { class: "foot" }, keys);
+  const undoBtn = h("button", { class: "ibtn", title: "Undo (Ctrl+Z)", "aria-label": "Undo", disabled: !ui.history[g.id]?.length,
+    onclick: () => undo(g) }, icon("undo"));
+  if (g.status === "validated") {
+    return h("div", { class: "foot" }, undoBtn, h("span", { class: "vstate" }, icon("check"), "Validated", h("small", {}, summary(g, d))),
+      h("button", { class: "abtn ghost", onclick: () => save(g, "todo") }, "Unvalidate"), keys);
+  }
+  return h("div", { class: "foot" }, undoBtn,
+    h("button", { class: "valid", onclick: () => validate(g, true) }, icon("check"), "Validate", h("small", {}, summary(g, d))), keys);
+}
+
+function payload(g, d) {
+  const out = clone(d);
+  out.merges = out.merges.filter((m) => m.done || m.include.length >= minimum(g));
+  return out;
 }
 
 async function save(g, status, quiet = false) {
   clearTimeout(ui.saveTimers[g.id]);
+  if (ui.mode && ui.mode.gid === g.id && !quiet) stopMode();
   const d = decisionOf(g);
   try {
-    await api("/api/group/update", { id: g.id, decision: d, status });
+    await api("/api/group/update", { id: g.id, decision: payload(g, d), status });
     g.decision = d;
     g.status = status;
-    if (ui.drafts[g.id] === d) delete ui.drafts[g.id];
+    if (ui.drafts[g.id] === d && !(ui.mode && ui.mode.gid === g.id)) delete ui.drafts[g.id];
   } catch (err) {
     toast(err.message);
     if (!quiet) throw err;
@@ -741,10 +1163,8 @@ function move(step, fromId = ui.selected) {
   const groups = groupsFiltered();
   if (!groups.length) return;
   const idx = groups.findIndex((g) => g.id === fromId);
-  let target = groups[Math.min(Math.max(idx + step, 0), groups.length - 1)];
-  if (idx < 0) target = groups[0];
-  ui.selected = target.id;
-  ui.mode = null;
+  const target = idx < 0 ? groups[0] : groups[Math.min(Math.max(idx + step, 0), groups.length - 1)];
+  select(target.id);
   render();
 }
 
@@ -766,21 +1186,21 @@ async function quit() {
 function openApplyDialog() {
   const validated = ui.state.groups.filter((g) => g.status === "validated");
   const merges = validated.flatMap((g) => g.decision.merges.filter((m) => !m.done));
-  const trash = merges.reduce((n, m) => n + m.include.length - 1, 0) + validated.reduce((n, g) => n + g.decision.trash.length, 0);
-  const left = validated.filter((g) => untouched(g.decision)).length;
+  const removed = validated.reduce((n, g) => n + g.decision.trash.length, 0);
+  const left = validated.filter((g) => !g.decision.merges.length && !g.decision.trash.length).length;
   const backup = h("input", { type: "checkbox", checked: true });
   const bg = h("div", { class: "modal-bg", onclick: (e) => { if (e.target === bg) bg.remove(); } },
     h("div", { class: "modal" },
-      h("h3", {}, "Apply the validated groups"),
-      h("p", {}, `${merges.length} merge(s), ${trash} login(s) sent to the trash, ${left} group(s) left untouched. `
-        + "Groups still to review are not touched."),
+      h("h3", {}, icon("check"), "Apply the validated groups"),
+      h("p", {}, `${plural(merges.length, "merge")}, ${removed} login(s) removed, ${left} group(s) left untouched. `
+        + "Merged logins go to the trash once their merge is saved. Groups still to review are not touched."),
       h("p", { class: "small" }, "Before each group, the tool checks with Bitwarden that no item changed since your review. "
         + "Changed groups are skipped and listed in the report."),
-      h("label", {}, backup, " Make an encrypted backup first (bw may ask for your master password in the terminal)"),
-      h("div", { class: "foot" },
-        h("button", { class: "btn", onclick: () => bg.remove() }, "Cancel"),
+      h("label", { class: "check" }, backup, " Make an encrypted backup first (bw may ask for your master password in the terminal)"),
+      h("div", { class: "mrow" },
+        h("button", { class: "abtn ghost", onclick: () => bg.remove() }, "Cancel"),
         h("button", {
-          class: "btn primary", onclick: async () => {
+          class: "abtn main", onclick: async () => {
             bg.remove();
             try {
               await api("/api/apply", { groups: validated.map((g) => g.id), backup: backup.checked });
@@ -788,20 +1208,20 @@ function openApplyDialog() {
             load();
           },
         }, "Apply"))));
-  document.body.append(bg);
+  document.getElementById("app").append(bg);
 }
 
 function renderProgress() {
   const p = ui.state.progress;
-  const done = p.phase === "finished";
+  const finished = p.phase === "finished";
   return h("div", { class: "modal-bg" }, h("div", { class: "modal" },
-    h("h3", {}, done ? "Finished" : "Applying changes…"),
-    h("div", { class: "bar", style: "height:8px;margin:12px 0" }, h("i", { class: "a", style: `width:${(p.done / (p.total || 1)) * 100}%` })),
+    h("h3", {}, finished ? "Finished" : "Applying changes…"),
+    h("span", { class: "meter wide", style: `--p:${(p.done / (p.total || 1)) * 100}%` }, h("i")),
     h("div", { class: "small" }, `${p.done} / ${p.total} · ${p.phase}`),
     p.error ? h("div", { class: "note err" }, p.error) : null,
-    done ? h("div", { class: "foot" },
-      h("button", { class: "btn", onclick: () => { ui.state.progress = {}; render(); } }, "Close"),
-      p.runId ? h("button", { class: "btn primary", onclick: () => { ui.state.progress = {}; render(); openReport(p.runId); } }, "Open the report") : null)
+    finished ? h("div", { class: "mrow" },
+      h("button", { class: "abtn ghost", onclick: () => { ui.state.progress = {}; render(); } }, "Close"),
+      p.runId ? h("button", { class: "abtn main", onclick: () => { ui.state.progress = {}; render(); openReport(p.runId); } }, "Open the report") : null)
       : h("p", { class: "small" }, "Keep this page and the tool open until the end.")));
 }
 
@@ -829,50 +1249,50 @@ function renderLogins() {
   const limit = 400;
   for (const id of [...ui.picked]) if (!s.items[id]) ui.picked.delete(id);
   const picked = [...ui.picked];
-  const scope = (id, label) => h("button", { class: `chip ${ui.loginScope === id ? "on" : ""}`, onclick: () => { ui.loginScope = id; render(); } }, label);
+  const scope = (id, label) => h("button", { class: ui.loginScope === id ? "on" : "", onclick: () => { ui.loginScope = id; render(); } }, label);
   const rows = shown.slice(0, limit).map((i) => {
     const g = i.groupId && groupById(i.groupId);
     return h("tr", {},
       h("td", {}, h("input", {
-        type: "checkbox", checked: ui.picked.has(i.id),
+        type: "checkbox", checked: ui.picked.has(i.id), "aria-label": `Select ${i.name}`,
         onchange: (e) => { if (e.target.checked) ui.picked.add(i.id); else ui.picked.delete(i.id); render(); },
       })),
-      h("td", {}, i.name), h("td", {}, i.username), h("td", {}, i.domains.join(", ") || h("span", { class: "small" }, "(none)")),
+      h("td", {}, i.name), h("td", {}, i.username), h("td", {}, i.domains.join(", ") || h("span", { class: "same" }, "(none)")),
       h("td", { class: "uris" }, i.uris.map((u) => h("div", {}, u.uri))),
-      h("td", {}, g ? h("a", { class: "link", onclick: () => { ui.view = "review"; ui.filter = "all"; ui.selected = g.id; render(); } },
-        `${groupName(g)} (${STATUS_LABEL[g.status]})`) : i.released ? h("span", { class: "small" }, "taken out by you") : ""));
+      h("td", {}, g ? h("a", { class: "link", onclick: () => { ui.view = "review"; ui.filter = "all"; select(g.id); render(); } },
+        `${groupName(g)} (${STATE_TIP[groupState(g)][0].toLowerCase()})`) : i.released ? h("span", { class: "same" }, "taken out by you") : ""));
   });
   return h("main", { class: "page" },
     h("div", { class: "toolbar" },
-      h("input", {
-        class: "search", type: "search", placeholder: "Search name, username, URI", value: ui.loginQuery,
-        oninput: (e) => { ui.loginQuery = e.target.value; render(); document.querySelector(".toolbar .search")?.focus(); },
-      }),
-      h("div", { class: "chips" }, scope("free", "Not in a group"), scope("grouped", "In a group"), scope("all", "All")),
+      h("label", { class: "search" }, icon("search"), h("input", {
+        type: "search", placeholder: "Search name, username, URI", value: ui.loginQuery,
+        oninput: (e) => { ui.loginQuery = e.target.value; render(); document.querySelector(".toolbar input")?.focus(); },
+      })),
+      h("div", { class: "filters" }, scope("free", "Not in a group"), scope("grouped", "In a group"), scope("all", "All")),
       h("span", { class: "spacer" }),
       h("span", { class: "small" }, `${picked.length} selected`),
       h("button", {
-        class: "btn", disabled: picked.length < 2, title: "Group the selected logins by hand (e.g. amazon.fr and amazon.com)",
+        class: "abtn", disabled: picked.length < 2, title: "Group the selected logins by hand (e.g. amazon.fr and amazon.com)",
         onclick: async () => {
           try {
             const res = await api("/api/group/create", { items: picked });
-            ui.picked.clear(); ui.view = "review"; ui.filter = "all"; ui.selected = res.id;
+            ui.picked.clear(); ui.view = "review"; ui.filter = "all"; select(res.id);
           } catch (err) { toast(err.message); }
           load();
         },
       }, "Group selected"),
       h("button", {
-        class: "btn", disabled: !picked.length, title: "Rename the selected logins after their domain (not in a group only)",
+        class: "abtn", disabled: !picked.length, title: "Rename the selected logins after their domain (not in a group only)",
         onclick: async () => {
           try {
             const res = await api("/api/rename", { items: picked });
             ui.picked.clear();
-            toast(`${res.count} rename(s) added and validated. Review them in Review > Validated.`);
+            toast(`${res.count} rename(s) added and validated. Review them in Review, Validated.`);
           } catch (err) { toast(err.message); }
           load();
         },
       }, "Rename after domain"),
-      picked.length ? h("button", { class: "btn ghost", onclick: () => { ui.picked.clear(); render(); } }, "Clear") : null),
+      picked.length ? h("button", { class: "abtn ghost", onclick: () => { ui.picked.clear(); render(); } }, "Clear") : null),
     h("table", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Name"), h("th", {}, "Username"), h("th", {}, "Domain"),
       h("th", {}, "URIs"), h("th", {}, "Group")), rows),
     shown.length > limit ? h("p", { class: "small" }, `${shown.length - limit} more: refine the search.`) : null,
@@ -892,28 +1312,36 @@ function renderHistory() {
       h("td", {}, date(r.started)), h("td", {}, r.counts.edited ?? 0), h("td", {}, r.counts.trashed ?? 0),
       h("td", {}, r.counts.byYou ?? 0), h("td", {}, (r.counts.stale ?? 0) + (r.counts.failed ?? 0)),
       h("td", { class: "uris" }, r.report || ""),
-      h("td", {}, h("button", { class: "btn small", onclick: () => openReport(r.id) }, "Open")))))
+      h("td", {}, h("button", { class: "abtn", onclick: () => openReport(r.id) }, "Open")))))
       : h("div", { class: "empty" }, "No run yet."));
 }
 
-// Keyboard
+// Keyboard and clicks outside the table
+
+document.addEventListener("click", (e) => {
+  if (ui.mode && !e.target.closest(".gridshell, .modal-bg")) { stopMode(); render(); }
+  else if (ui.preview && !e.target.closest(".pv, .att")) { ui.preview = null; render(); }
+});
 
 document.addEventListener("keydown", (e) => {
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;
   const sel = ui.selected && groupById(ui.selected);
-  if (e.key === "Escape" && ui.mode) { ui.mode = null; render(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && sel && editable(sel) && e.target.tagName !== "INPUT") {
+  const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName);
+  if (e.key === "Escape" && (ui.mode || ui.preview)) { if (ui.mode) stopMode(); else ui.preview = null; render(); return; }
+  if (e.key === "Enter" && ui.mode && !typing) { e.preventDefault(); stopMode(); render(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && sel && editable(sel) && !typing) {
     e.preventDefault();
     undo(sel);
     return;
   }
-  if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
-  const g = ui.selected && groupById(ui.selected);
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "j") move(1);
   else if (e.key === "k") move(-1);
-  else if (e.key === "v" && g && editable(g)) validate(g, true);
+  else if (e.key === "v" && sel && editable(sel)) validate(sel, true);
   else if (e.key === "/") { e.preventDefault(); document.getElementById("q")?.focus(); }
 });
+
+addEventListener("resize", () => { if (ui.state?.unlocked && ui.view === "review") render(); });
 
 // Start
 

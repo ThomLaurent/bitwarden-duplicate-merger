@@ -40,9 +40,13 @@ ITEMS = [
           totp="demo-totp-github"),
     login("gh-2", "gist", "janedoe", "demo-pw-github", ["https://gist.github.com"], "2021-09-01"),
     login("st-1", "Steam", "jdoe_gamer", "demo-pw-steam-old", ["https://store.steampowered.com/login"], "2020-02-11",
-          folder="f-games"),
-    login("st-2", "Steam help", "jdoe_gamer", "demo-pw-steam-new", ["https://help.steampowered.com"], "2025-05-20"),
-    login("st-3", "steampowered.com", "jdoe_gamer", "demo-pw-steam-old", ["https://steampowered.com"], "2019-12-01"),
+          folder="f-games", notes="demo-note-steam-family\nShared with the family since 2021.",
+          fields=[{"name": "Recovery email", "value": "demo-field-steam", "type": 0}],
+          attachments=[{"id": "a3", "fileName": "steam-guard-codes.txt", "size": "1000", "sizeName": "1 KB"}]),
+    login("st-2", "Steam help", "jdoe_gamer", "demo-pw-steam-new", ["https://help.steampowered.com"], "2025-05-20",
+          notes="demo-note-steam-guard"),
+    login("st-3", "steampowered.com", "jdoe_gamer", "demo-pw-steam-old", ["https://steampowered.com"], "2019-12-01",
+          attachments=[{"id": "a4", "fileName": "steam-guard-codes.txt", "size": "1000", "sizeName": "1 KB"}]),
     login("goo-1", "Google", JANE, "demo-pw-google", ["https://accounts.google.com"], "2025-02-01",
           passkeys=[{"credentialId": "demo-passkey"}]),
     login("goo-2", "Gmail", JANE, "demo-pw-google", ["https://mail.google.com"], "2022-04-12"),
@@ -136,7 +140,7 @@ class DemoBw(Bw):
         self.vault = DemoVault(copy.deepcopy(ITEMS))
         self.syncs = 0
 
-    def run(self, *args: str, stdin: str | None = None) -> str:
+    def run(self, *args: str, stdin: str | None = None, extra_env: dict[str, str] | None = None) -> str:
         if args[0] == "status":
             return json.dumps({"status": "unlocked", "userId": "demo-user"})
         if args[0] == "sync":

@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -13,6 +14,9 @@ from urllib.parse import urlsplit
 from .psl import registrable_domain
 
 ITEM_TYPE_LOGIN = 1
+PASSWORD_ENV = "BW_DEDUPE_PASSWORD"
+# Keeps bw from flashing a console window when the tool runs without one (Windows).
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 URI_MATCH_DOMAIN = 0
 WEB_SCHEMES = {"http", "https"}
 
@@ -102,8 +106,12 @@ class Login:
             "hasPassword": bool(self.password),
             "hasTotp": bool(self.totp),
             "notesLength": len(self.notes),
-            "fields": [f.get("name") or "(unnamed)" for f in self.raw.get("fields") or []],
+            "notesLines": len([line for line in self.notes.splitlines() if line.strip()]),
+            "fields": [{"name": f.get("name") or "(unnamed)", "type": f.get("type") or 0}
+                       for f in self.raw.get("fields") or []],
             "attachments": self.attachments,
+            "attachmentFiles": [{"name": a.get("fileName") or "", "size": a.get("sizeName") or a.get("size") or ""}
+                                for a in self.raw.get("attachments") or []],
             "passkeys": self.passkeys,
         }
 
@@ -147,13 +155,24 @@ class Bw:
             env["BW_SESSION"] = self.session
         return env
 
-    def run(self, *args: str, stdin: str | None = None) -> str:
+    def run(self, *args: str, stdin: str | None = None, extra_env: dict[str, str] | None = None) -> str:
         proc = subprocess.run([self.exe, "--nointeraction", *args], input=stdin, capture_output=True,
-                              text=True, encoding="utf-8", env=self.env())
+                              text=True, encoding="utf-8", env={**self.env(), **(extra_env or {})},
+                              creationflags=NO_WINDOW)
         if proc.returncode != 0:
             # Only the command verb and bw's own error are reported, never the payload.
             raise BwError(f"bw {' '.join(args[:3])}: {proc.stderr.strip()[:300] or 'failed'}")
         return proc.stdout
+
+    def log_in(self, email: str, password: str, method: str = "", code: str = "") -> str:
+        """`bw login`, the master password passed through the environment. Returns the session key."""
+        args = ["login", email, "--passwordenv", PASSWORD_ENV, "--raw"]
+        if method:
+            args += ["--method", method] + (["--code", code] if code else [])
+        return self.run(*args, extra_env={PASSWORD_ENV: password}).strip()
+
+    def unlock(self, password: str) -> str:
+        return self.run("unlock", "--passwordenv", PASSWORD_ENV, "--raw", extra_env={PASSWORD_ENV: password}).strip()
 
     def status(self) -> dict:
         return json.loads(self.run("status"))
@@ -183,7 +202,11 @@ class Bw:
 
     def export_backup(self, path: Path) -> None:
         # Attached to the terminal on purpose: some bw versions ask for the master password here.
-        proc = subprocess.run([self.exe, "export", "--format", "encrypted_json", "--output", str(path)],
-                              env=self.env())
+        console = bool(sys.stdin and sys.stdin.isatty())
+        args = [self.exe, "export", "--format", "encrypted_json", "--output", str(path)]
+        proc = subprocess.run(args if console else [self.exe, "--nointeraction", *args[1:]], env=self.env(),
+                              stdin=None if console else subprocess.DEVNULL, creationflags=0 if console else NO_WINDOW)
         if proc.returncode != 0 or not path.exists():
-            raise BwError("bw export: encrypted backup failed")
+            raise BwError("bw export: encrypted backup failed" if console else
+                          "bw export: encrypted backup failed. If bw needs your master password for it, "
+                          "start the tool from a terminal, or apply without the backup")

@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from . import report
-from .rules import (KIND_MANUAL, KIND_RENAME, build_payload, describe_differences, make_group, normalize,
+from .rules import (KIND_MANUAL, KIND_RENAME, build_payload, describe_differences, field_key, make_group, normalize,
                     secret_labels, suggest_groups, upgrade_decision, validate)
 from .vault import Bw, BwError, Login, parse_login, personal_logins
 
@@ -130,14 +130,14 @@ class Session:
             decision["trash"] = [i for i in decision["trash"] if i not in ids]
             for m in decision["merges"]:
                 m["include"] = [i for i in m["include"] if i not in ids]
-                for key in ("notesFrom", "urisFrom"):
+                for key in ("notesFrom", "urisFrom", "fieldsFrom"):
                     if key in m:
                         m[key] = [i for i in m[key] if i not in ids]
                 fallback = m["include"][0] if m["include"] else None
                 for key in ("keep", "usernameFrom", "passwordFrom"):
                     if m.get(key) in ids:
                         m[key] = fallback
-                for key in ("totpFrom", "folderFrom"):
+                for key in ("totpFrom", "folderFrom", "attachmentsFrom"):
                     if m.get(key) in ids:
                         m[key] = None
             decision["merges"] = [m for m in decision["merges"] if len(m["include"]) >= minimum]
@@ -156,6 +156,10 @@ class Session:
         view["passwordLabels"] = secret_labels({i: m.password for i, m in present.items()})
         view["totpLabels"] = secret_labels({i: m.totp for i, m in present.items()})
         view["notesLabels"] = secret_labels({i: m.notes for i, m in present.items()})
+        fields = secret_labels({f"{i}:{n}": repr(field_key(f)) for i, m in present.items()
+                                for n, f in enumerate(m.raw.get("fields") or [])})
+        view["fieldLabels"] = {i: [fields[f"{i}:{n}"] for n in range(len(m.raw.get("fields") or []))]
+                               for i, m in present.items()}
         return view
 
     def state(self) -> dict:
@@ -183,7 +187,7 @@ class Session:
                 "progress": self.progress,
             }
 
-    def secret(self, item_id: str, kind: str) -> str:
+    def secret(self, item_id: str, kind: str, index: int = 0) -> str:
         with self.lock:
             item = self.items.get(item_id)
             if not item:
@@ -194,6 +198,11 @@ class Session:
                 return item.totp
             if kind == "notes":
                 return item.notes
+            if kind == "field":
+                fields = item.raw.get("fields") or []
+                if not 0 <= index < len(fields):
+                    raise SessionError("unknown field")
+                return str(fields[index].get("value") or "")
             raise SessionError("unknown secret")
 
     # Edits from the UI

@@ -22,22 +22,22 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 
 ## Fonctionnement
 
-1. **Lance l'outil.** La CLI Bitwarden déverrouille le coffre et une page s'ouvre dans ton navigateur.
+1. **Lance l'outil.** Une page s'ouvre dans ton navigateur : essaie sur des données de démo, ou connecte-toi à ton coffre.
 2. **Relis les suggestions.** Les identifiants de même domaine et même nom d'utilisateur sont regroupés. Les groupes que la règle ne sait pas trancher (mots de passe différents, passkeys...) te sont signalés.
-3. **Modifie ce que tu veux** : quels identifiants fusionner (plusieurs fusions par site si besoin), nom, mot de passe, TOTP, notes, URIs, identifiants à mettre à la corbeille. Regroupe des identifiants à la main si besoin (`ebay.fr` et `ebay.com`).
+3. **Modifie ce que tu veux** : quels identifiants fusionner (glisse-en un sur un autre, plusieurs fusions par site si besoin), nom, mot de passe, TOTP, dossier, notes, champs personnalisés, pièces jointes, URIs, identifiants à mettre à la corbeille. Regroupe des identifiants à la main si besoin (`ebay.fr` et `ebay.com`).
 4. **Arrête et reprends quand tu veux.** Les décisions sont enregistrées dans un fichier, même après un redémarrage.
 5. **Applique** tous les groupes validés, ou quelques-uns. Un rapport liste ce qui a été fait, en commençant par ce que tu as décidé autrement que la règle.
 
 ## Garanties
 
-- **Ton mot de passe maître n'atteint jamais l'outil.** Seule la CLI Bitwarden le lit ; l'outil reçoit la clé de session et la garde en mémoire.
+- **Ton mot de passe maître va directement à la CLI Bitwarden.** Tu le tapes dans la page locale ; l'outil le passe à `bw` par une variable d'environnement, ne l'enregistre jamais, et ne garde en mémoire que la clé de session renvoyée par `bw`.
 - **Aucun secret n'est écrit sur disque ni journalisé.** Mots de passe, clés TOTP, champs et notes sont comparés en mémoire. La page n'en affiche un que si tu cliques sur « show ».
 - **Rien ne change sans ta validation**, et seuls les groupes validés sont appliqués.
 - **Pas de plan périmé.** Juste avant chaque groupe, l'outil vérifie auprès de Bitwarden qu'aucun élément n'a changé depuis ta revue. Sinon le groupe est sauté et signalé.
 - **Réversible.** Les doublons vont dans la corbeille Bitwarden (30 jours), les éléments conservés gardent leur ID, pièces jointes et passkeys, et une sauvegarde chiffrée est faite avant d'appliquer.
 - **Local uniquement.** La page est servie sur `127.0.0.1` avec un jeton aléatoire. Aucun accès réseau hormis `bw` vers ton serveur Bitwarden, et le téléchargement de `bw` ci-dessous.
 - **CLI Bitwarden officielle.** Si `bw` n'est pas installé, l'outil propose de le télécharger depuis les releases de Bitwarden sur GitHub et vérifie son SHA-256. Il tient cette copie à jour en vérifiant une fois par mois.
-- **Petit et lisible.** Environ 2 300 lignes de Python et JavaScript, bibliothèque standard uniquement, aucune dépendance à auditer.
+- **Petit et lisible.** Environ 3 500 lignes de Python et JavaScript, bibliothèque standard uniquement, aucune dépendance à auditer.
 
 ## Démarrage rapide
 
@@ -47,9 +47,10 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 1. Télécharge **`bw-dedupe-windows-x64.exe`** dans la [dernière release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest).
 2. Range-le dans un dossier à lui, par exemple un nouveau dossier `bw-dedupe` dans Documents. Tes décisions et rapports sont enregistrés à côté.
 3. Double-clique dessus. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires**, puis **Exécuter quand même** : le fichier n'est pas signé.
-4. Une fenêtre noire s'ouvre. La première fois, elle propose de télécharger l'outil en ligne de commande officiel de Bitwarden : appuie sur Entrée. Pour d'abord faire un tour sur un coffre fictif, tape `D` puis Entrée.
-5. Choisis où est ton compte (bitwarden.com, bitwarden.eu ou ton propre serveur), puis connecte-toi : e-mail, mot de passe maître, et code de connexion en deux étapes si tu en utilises un. Rien ne s'affiche pendant que tu tapes le mot de passe, c'est normal.
-6. La page de revue s'ouvre dans ton navigateur.
+4. Une page s'ouvre dans ton navigateur. Choisis **Try it on demo data** pour faire un tour sur un coffre fictif, ou **Use my Bitwarden vault**.
+5. La première fois, la page propose de télécharger l'outil en ligne de commande officiel de Bitwarden. Connecte-toi ensuite : serveur (bitwarden.com, bitwarden.eu ou le tien), e-mail, mot de passe maître, et code de connexion en deux étapes si tu en utilises un.
+
+Aucune fenêtre ne reste ouverte à part la page : quitte avec le bouton marche/arrêt en haut à droite. L'outil s'arrête aussi tout seul 15 minutes après la fermeture de la page.
 
 </details>
 
@@ -59,9 +60,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 1. Télécharge **`bw-dedupe-macos-arm64.zip`** dans la [dernière release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest). Il fonctionne sur les Mac à puce Apple (M1 ou plus récent) ; sur un Mac Intel, lance-le depuis les sources.
 2. Ouvre le zip si Safari ne l'a pas déjà fait, puis range `bw-dedupe-macos-arm64` dans un dossier à lui, par exemple un nouveau dossier `bw-dedupe` dans Documents. Tes décisions et rapports sont enregistrés à côté.
 3. Double-clique dessus. La première fois, macOS refuse car le fichier n'est pas signé : clique sur **OK**, ouvre **Réglages Système**, puis **Confidentialité et sécurité**, descends et clique sur **Ouvrir quand même**, puis confirme.
-4. Une fenêtre Terminal s'ouvre. La première fois, elle propose de télécharger l'outil en ligne de commande officiel de Bitwarden : appuie sur Entrée. Pour d'abord faire un tour sur un coffre fictif, tape `D` puis Entrée.
-5. Choisis où est ton compte (bitwarden.com, bitwarden.eu ou ton propre serveur), puis connecte-toi : e-mail, mot de passe maître, et code de connexion en deux étapes si tu en utilises un. Rien ne s'affiche pendant que tu tapes le mot de passe, c'est normal.
-6. La page de revue s'ouvre dans ton navigateur.
+4. Une fenêtre Terminal s'ouvre, puis une page dans ton navigateur. Laisse le Terminal ouvert et suis la page : démo ou ton coffre, téléchargement de l'outil en ligne de commande Bitwarden la première fois, puis connexion.
 
 </details>
 
@@ -77,7 +76,7 @@ chmod +x bw-dedupe-linux-x64
 ./bw-dedupe-linux-x64
 ```
 
-La première fois, l'outil propose de télécharger la CLI Bitwarden officielle, ou d'essayer un coffre de démo. Connecte-toi quand `bw` le demande, puis fais ta revue dans la page qui s'ouvre.
+Suis ensuite la page qui s'ouvre dans ton navigateur.
 
 </details>
 
@@ -98,7 +97,7 @@ python bw_dedupe.py
 
 </details>
 
-**Essaie d'abord** sur un coffre fictif, sans CLI Bitwarden ni compte : tape `D` quand l'outil propose de télécharger la CLI, ou lance-le depuis un terminal avec `--demo` (par exemple `python bw_dedupe.py --demo`). Rien n'est enregistré dans aucun coffre.
+**Essaie d'abord** sur un coffre fictif, sans CLI Bitwarden ni compte : choisis **Try it on demo data** sur la première page, ou lance l'outil avec `--demo` (par exemple `python bw_dedupe.py --demo`). Rien n'est enregistré dans aucun coffre.
 
 Les exécutables embarquent leur propre Python : ils continuent de fonctionner quel que soit ton Python, tant que `bw` garde ses commandes. Chacun est construit par GitHub Actions depuis ce dépôt et se vérifie avec :
 

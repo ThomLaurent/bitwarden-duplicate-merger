@@ -93,7 +93,8 @@ class FlowTest(unittest.TestCase):
         merge = {"include": ["st-1", "st-2"], "name": "steampowered.com", "urisFrom": ["st-1", "st-2"],
                  "usernameFrom": "st-1", "passwordFrom": "st-1", "totpFrom": None, "notesFrom": [], "folderFrom": "st-1"}
         s.update_group(steam["id"], {"merges": [merge], "trash": ["st-3"]}, "validated")
-        self.assertEqual(s.group(steam["id"])["decision"]["merges"][0]["keep"], "st-2")
+        # st-1 holds the attachment bw cannot move, so the merge is written on it.
+        self.assertEqual(s.group(steam["id"])["decision"]["merges"][0]["keep"], "st-1")
         manual = s.create_group(["eb-1", "eb-2"])
         s.update_group(manual, s.group(manual)["decision"], "validated")
         self.assertEqual(s.rename(["bank"]), 1)
@@ -101,9 +102,9 @@ class FlowTest(unittest.TestCase):
         run = self.apply(s, [g["id"] for g in s.groups], backup=True)
         items = self.vault_items()
         trashed = {i for i, v in items.items() if v.get("deletedDate")}
-        self.assertEqual(trashed, {"amz-2", "amz-3", "gh-2", "db-2", "st-1", "st-3", "eb-2"})
-        self.assertEqual(items["st-2"]["login"]["password"], "demo-pw-steam-old")
-        self.assertEqual(items["st-2"]["folderId"], "f-games")
+        self.assertEqual(trashed, {"amz-2", "amz-3", "gh-2", "db-2", "st-2", "st-3", "eb-2"})
+        self.assertEqual(items["st-1"]["login"]["password"], "demo-pw-steam-old")
+        self.assertEqual(items["st-1"]["folderId"], "f-games")
         self.assertEqual(items["amz-1"]["notes"], "demo-note-prime")
         self.assertTrue(items["amz-1"]["favorite"])
         self.assertEqual(items["db-1"]["notes"], "demo-note-recovery\n\n----\n\ndemo-note-old")
@@ -166,6 +167,24 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(trashed, {"eb-2", "rd-1"})
         self.assertEqual(g["status"], "applied")
 
+    def test_fields_and_attachments_picked_by_login(self):
+        s = self.session()
+        steam = self.by_domain(s)["steampowered.com"]
+        view = s.group_view(s.group(steam["id"]))
+        self.assertEqual(view["fieldLabels"], {"st-1": ["A"], "st-2": [], "st-3": []})
+        self.assertEqual(s.secret("st-1", "field", 0), "demo-field-steam")
+        merge = {"include": ["st-1", "st-3"], "name": "Steam", "urisFrom": ["st-1", "st-3"], "usernameFrom": "st-1",
+                 "passwordFrom": "st-1", "totpFrom": None, "notesFrom": ["st-1"], "folderFrom": "st-1",
+                 "fieldsFrom": [], "attachmentsFrom": "st-3"}
+        s.update_group(steam["id"], {"merges": [merge], "trash": []}, "validated")
+        # The attachments kept decide which login bw edits.
+        self.assertEqual(s.group(steam["id"])["decision"]["merges"][0]["keep"], "st-3")
+        self.apply(s, [steam["id"]])
+        items = self.vault_items()
+        self.assertIsNone(items["st-3"]["fields"])
+        self.assertEqual(items["st-3"]["name"], "Steam")
+        self.assertTrue(items["st-1"].get("deletedDate"))
+
     def test_a_login_cannot_be_in_two_merges(self):
         s = self.session()
         gid = s.create_group(["eb-1", "eb-2", "rd-1"])
@@ -201,6 +220,51 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(status("/unlock-callback", data=b'{"token":"guess","session":"x"}'), 403)
         self.assertEqual(status("/../bwdedupe/state.py"), 404)
         app.httpd.shutdown()
+
+
+    def setup_app(self):
+        places = server.Places(self.dir / "work.json", self.dir / "reports")
+        app = server.App(None, str(self.bw_exe), lock_on_quit=False, places=lambda demo: places)
+        return app
+
+    def wait(self, app):
+        while app.busy:
+            time.sleep(0.05)
+
+    def test_welcome_unlocks_in_the_page(self):
+        app = self.setup_app()
+        self.assertEqual(app.setup_view()["step"], "choose")
+        app.choose("vault")
+        self.assertEqual((app.step, app.setup_view()["email"]), ("vault", "jane@test"))
+        app.unlock("wrong")
+        self.wait(app)
+        self.assertIn("Invalid master password", app.error)
+        app.unlock("master")
+        self.wait(app)
+        self.assertEqual(app.step, "ready")
+        self.assertTrue(app.session.unlocked)
+        self.assertEqual(app.session.bw.session, "fake-session")
+
+    def test_welcome_logs_in_with_a_two_step_code(self):
+        os.environ["FAKE_LOGGED_OUT"] = os.environ["FAKE_TWO_STEP"] = "1"
+        self.addCleanup(os.environ.pop, "FAKE_LOGGED_OUT", None)
+        self.addCleanup(os.environ.pop, "FAKE_TWO_STEP", None)
+        app = self.setup_app()
+        app.choose("vault")
+        app.set_server("eu", "")
+        app.log_in("jane@test", "master", "", "")
+        self.wait(app)
+        self.assertTrue(app.need_code)
+        os.environ.pop("FAKE_LOGGED_OUT")
+        app.log_in("jane@test", "master", "0", "123456")
+        self.wait(app)
+        self.assertEqual(app.step, "ready")
+
+    def test_welcome_demo(self):
+        app = self.setup_app()
+        app.choose("demo")
+        self.assertTrue(app.demo and app.session.unlocked)
+        self.assertIn("steampowered.com", {g["domain"] for g in app.session.groups})
 
 
 class DemoTest(unittest.TestCase):
@@ -293,25 +357,18 @@ class BwCliTest(unittest.TestCase):
         self.assertTrue(os.access(target, os.X_OK) or os.name == "nt")
         self.assertEqual(bwcli.version_file(target).read_text(), "2026.11.0")
 
-    def test_resolve(self):
+    def test_resolve_and_download(self):
         cached = self.dir / "bw"
         with mock.patch.object(bwcli, "cached_exe", return_value=cached), \
                 mock.patch.object(bwcli.shutil, "which", return_value=None), \
                 mock.patch.object(bwcli, "latest_release",
                                   return_value=bwcli.Release("2026.11.0", "u", self.digest[len("sha256:"):], 0)), \
                 mock.patch.object(bwcli, "fetch", return_value=self.archive), \
-                mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
-            self.assertEqual(bwcli.resolve("/opt/bw", False), "/opt/bw")
-            self.assertIsNone(bwcli.resolve(None, False))
-            with mock.patch("builtins.input", return_value="n"):
-                self.assertIsNone(bwcli.resolve(None, True))
-            with mock.patch("builtins.input", return_value="D"):
-                self.assertEqual(bwcli.resolve(None, True), bwcli.DEMO)
-            self.assertFalse(cached.exists())
-            with mock.patch("builtins.input", return_value=""):
-                self.assertEqual(bwcli.resolve(None, True), str(cached))
-            with mock.patch("builtins.input", side_effect=AssertionError("asked again")):
-                self.assertEqual(bwcli.resolve(None, False), str(cached))
+                mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(bwcli.resolve("/opt/bw"), "/opt/bw")
+            self.assertIsNone(bwcli.resolve(None))
+            self.assertEqual(bwcli.download(), str(cached))
+            self.assertEqual(bwcli.resolve(None), str(cached))
 
 
 class UnlockTest(unittest.TestCase):

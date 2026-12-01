@@ -13,7 +13,7 @@
 
 English · [Français](docs/translations/README.fr.md) · [Español](docs/translations/README.es.md) · [Deutsch](docs/translations/README.de.md) · [简体中文](docs/translations/README.zh-CN.md)
 
-<img src="docs/screenshots/review-conflict.png" alt="Review screen: a group of three Steam logins with two different passwords, where the user picks the item and password to keep" width="900">
+<img src="docs/screenshots/review-conflict.png" alt="Review screen: three Steam logins with two different passwords, merged into one, where the user picks the password and folder to keep" width="900">
 
 </div>
 
@@ -23,9 +23,9 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 
 ## How it works
 
-1. **Start the tool.** The Bitwarden CLI unlocks your vault and a page opens in your browser.
+1. **Start the tool.** A page opens in your browser: try it on demo data, or log in to your vault.
 2. **Review the suggestions.** Logins with the same domain and username are grouped. Groups the rule cannot decide alone (different passwords, passkeys...) are flagged for you.
-3. **Change anything**: which logins to merge (several merges per site if needed), name, password, TOTP, notes, URIs, logins to trash. Group logins by hand when needed (`ebay.fr` and `ebay.com`).
+3. **Change anything**: which logins to merge (drag one onto another, several merges per site if needed), name, password, TOTP, folder, notes, custom fields, attachments, URIs, logins to trash. Group logins by hand when needed (`ebay.fr` and `ebay.com`).
 4. **Stop and resume any time.** Decisions are saved to a file, even across reboots.
 5. **Apply** all validated groups, or a few at a time. A report lists what was done, starting with what you decided differently from the rule.
 
@@ -33,14 +33,14 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 
 ## Guarantees
 
-- **Your master password never reaches the tool.** Only the Bitwarden CLI reads it; the tool receives the session key and keeps it in memory.
+- **Your master password goes straight to the Bitwarden CLI.** You type it in the local page; the tool hands it to `bw` through an environment variable, never stores it, and keeps only the session key `bw` returns, in memory.
 - **Secrets are never written to disk or logged.** Passwords, TOTP keys, field values and notes are compared in memory. The page shows one only when you click "show".
 - **Nothing changes without your validation**, and only the groups you validated are applied.
 - **No stale plan.** Right before each group is applied, the tool checks with Bitwarden that none of its items changed since your review. Changed groups are skipped and reported.
 - **Reversible.** Duplicates go to the Bitwarden trash (30 days), kept items keep their ID, attachments and passkeys, and an encrypted backup is made before applying.
 - **Local only.** The page is served on `127.0.0.1` with a random token. No network access other than `bw` talking to your Bitwarden server, and the download of `bw` below.
 - **Official Bitwarden CLI.** If `bw` is not installed, the tool offers to download it from Bitwarden's releases on GitHub and checks its SHA-256. It keeps that copy up to date, checking once a month.
-- **Small and readable.** About 2,300 lines of Python and JavaScript, standard library only, no dependency to audit.
+- **Small and readable.** About 3,500 lines of Python and JavaScript, standard library only, no dependency to audit.
 
 ## Quick start
 
@@ -50,9 +50,10 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 1. Download **`bw-dedupe-windows-x64.exe`** from the [latest release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest).
 2. Move it to a folder of its own, for example a new `bw-dedupe` folder in Documents. Your decisions and reports are saved next to it.
 3. Double-click it. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**: the file is not signed.
-4. A black window opens. The first time, it offers to download the official Bitwarden command-line tool: press Enter. To look around on a made-up vault first, type `D` then Enter.
-5. Choose where your account is (bitwarden.com, bitwarden.eu or your own server), then sign in: email, master password, and two-step login code if you use one. Nothing shows while you type the password, that is normal.
-6. The review page opens in your browser.
+4. A page opens in your browser. Choose **Try it on demo data** to look around on a made-up vault, or **Use my Bitwarden vault**.
+5. The first time, the page offers to download the official Bitwarden command-line tool. Then log in: server (bitwarden.com, bitwarden.eu or your own), email, master password, and two-step login code if you use one.
+
+No window stays open besides the page: quit with the power button at the top right. The tool also stops by itself 15 minutes after the page is closed.
 
 </details>
 
@@ -62,9 +63,7 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 1. Download **`bw-dedupe-macos-arm64.zip`** from the [latest release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest). It runs on Macs with an Apple chip (M1 or later); on an Intel Mac, run from source.
 2. Open the zip if Safari did not already, then move `bw-dedupe-macos-arm64` to a folder of its own, for example a new `bw-dedupe` folder in Documents. Your decisions and reports are saved next to it.
 3. Double-click it. The first time, macOS refuses because the file is not signed: click **Done**, open **System Settings**, then **Privacy & Security**, scroll down and click **Open Anyway**, then confirm.
-4. A Terminal window opens. The first time, it offers to download the official Bitwarden command-line tool: press Enter. To look around on a made-up vault first, type `D` then Enter.
-5. Choose where your account is (bitwarden.com, bitwarden.eu or your own server), then sign in: email, master password, and two-step login code if you use one. Nothing shows while you type the password, that is normal.
-6. The review page opens in your browser.
+4. A Terminal window opens, then a page in your browser. Leave the Terminal window open and follow the page: demo data or your vault, download of the Bitwarden command-line tool the first time, then login.
 
 </details>
 
@@ -80,7 +79,7 @@ chmod +x bw-dedupe-linux-x64
 ./bw-dedupe-linux-x64
 ```
 
-The first time, the tool offers to download the official Bitwarden CLI, or to try a demo vault. Sign in when `bw` asks, then review in the browser page that opens.
+Then follow the page that opens in your browser.
 
 </details>
 
@@ -101,7 +100,7 @@ python bw_dedupe.py
 
 </details>
 
-**Try it first** on a made-up vault, without the Bitwarden CLI or an account: type `D` when the tool offers to download the CLI, or start it from a terminal with `--demo` (for example `python bw_dedupe.py --demo`). Nothing is saved to any vault.
+**Try it first** on a made-up vault, without the Bitwarden CLI or an account: choose **Try it on demo data** on the first page, or start the tool with `--demo` (for example `python bw_dedupe.py --demo`). Nothing is saved to any vault.
 
 Executables bundle their own Python, so they keep working whatever Python you have, as long as `bw` keeps its commands. Each one is built by GitHub Actions from this repository and can be checked with:
 

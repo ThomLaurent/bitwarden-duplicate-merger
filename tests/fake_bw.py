@@ -3,6 +3,7 @@
 
 FAKE_VAULT: path of the JSON vault (list of items). The master password is "master",
 the session key "fake-session". FAKE_DROP_PASSKEY=1 makes `edit` lose passkeys.
+FAKE_LOGGED_OUT=1 starts logged out; FAKE_TWO_STEP=1 makes `login` ask for a two-step code ("123456").
 """
 
 import json
@@ -23,12 +24,21 @@ def main(args):
     unlocked = os.environ.get("BW_SESSION") == SESSION
     cmd = args[0]
     if cmd == "status":
-        print(json.dumps({"status": "unlocked" if unlocked else "locked", "userId": "user-1"}))
+        state = "unauthenticated" if os.environ.get("FAKE_LOGGED_OUT") else "unlocked" if unlocked else "locked"
+        print(json.dumps({"status": state, "userId": "user-1", "userEmail": None if state == "unauthenticated" else "jane@test"}))
+    elif cmd == "config":
+        print("Saved setting `config`.")
     elif cmd in ("unlock", "login"):
-        sys.stderr.write("? Master password: [input is hidden] ")
-        sys.stderr.flush()
-        if sys.stdin.readline().strip() != "master":
+        if "--passwordenv" in args:
+            password = os.environ.get(args[args.index("--passwordenv") + 1], "")
+        else:
+            sys.stderr.write("? Master password: [input is hidden] ")
+            sys.stderr.flush()
+            password = sys.stdin.readline().strip()
+        if password != "master":
             sys.exit("Invalid master password.")
+        if cmd == "login" and os.environ.get("FAKE_TWO_STEP") and "123456" not in args:
+            sys.exit("Code is required.")
         print(SESSION)
     elif not unlocked:
         sys.exit("Vault is locked.")

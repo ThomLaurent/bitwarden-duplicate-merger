@@ -18,7 +18,6 @@ from pathlib import Path
 
 RELEASES_API = "https://api.github.com/repos/bitwarden/clients/releases?per_page=100"
 MANUAL_INSTALL = "https://bitwarden.com/help/cli/"
-DEMO = "demo"
 REFRESH_SECONDS = 30 * 24 * 3600
 # Used when the bundled OpenSSL has no default CA file on this machine (seen with frozen executables).
 CA_BUNDLES = ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
@@ -150,11 +149,8 @@ def refresh(exe: Path) -> None:
         pass
 
 
-def resolve(explicit: str | None, interactive: bool) -> str | None:
-    """Path of the bw executable: --bw, then PATH, then a copy downloaded earlier, then a new download.
-
-    Returns DEMO when the user picks the demo vault instead of downloading bw.
-    """
+def resolve(explicit: str | None) -> str | None:
+    """Path of the bw executable: --bw, then PATH, then a copy downloaded earlier. None when there is none yet."""
     if explicit:
         return explicit
     found = shutil.which("bw")
@@ -164,29 +160,16 @@ def resolve(explicit: str | None, interactive: bool) -> str | None:
     if exe.is_file():
         refresh(exe)
         return str(exe)
-    if not interactive:
-        print(f"The Bitwarden CLI (bw) was not found. Start the tool from a terminal to download it, "
-              f"install it ({MANUAL_INSTALL}), or pass --bw.", file=sys.stderr)
-        return None
-    print("This tool works through the official Bitwarden command-line tool (bw), which is not installed.\n"
-          "  Y  download it from Bitwarden's official releases on GitHub, then open your vault\n"
-          "  D  try the tool on a made-up demo vault first\n"
-          "  N  quit")
-    answer = input("Your choice [Y/d/n]: ").strip().lower()
-    if answer in ("d", "demo"):
-        return DEMO
-    if answer not in ("", "y", "yes"):
-        print(f"Install it yourself ({MANUAL_INSTALL}) or pass --bw <path>.", file=sys.stderr)
-        return None
+    return None
+
+
+def download() -> str:
+    """Download the latest official bw into the cache folder and return its path."""
     try:
-        print("Looking for the latest version...", flush=True)
         release = latest_release()
         size = f" ({release.size // 1_000_000} MB)" if release.size else ""
         print(f"Downloading the Bitwarden CLI {release.version}{size}...", flush=True)
-        install(release, exe)
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile, DownloadError) as err:
-        print(f"Download failed: {err}\nInstall it yourself ({MANUAL_INSTALL}) or pass --bw <path>.",
-              file=sys.stderr)
-        return None
-    print(f"Bitwarden CLI saved to {exe}", flush=True)
-    return str(exe)
+        install(release, cached_exe())
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as err:
+        raise DownloadError(str(err)) from None
+    return str(cached_exe())

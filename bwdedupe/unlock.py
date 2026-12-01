@@ -42,8 +42,18 @@ def prompt_session(exe: str) -> str | None:
     return key if proc.returncode == 0 and key else None
 
 
+def attach_console() -> None:
+    """Give the helper a console when the tool is built without one (Windows)."""
+    if sys.platform == "win32" and sys.stdin is None:
+        import ctypes
+        ctypes.windll.kernel32.AllocConsole()
+        sys.stdin = open("CONIN$", encoding="utf-8")  # noqa: SIM115 - kept open for the life of the helper
+        sys.stdout = sys.stderr = open("CONOUT$", "w", encoding="utf-8")  # noqa: SIM115
+
+
 def run_helper(exe: str, callback: str, token: str) -> int:
     """Entry point of the terminal window opened by the tool."""
+    attach_console()
     print("Bitwarden duplicate merger: unlock your vault.\n"
           "Your master password is read by the Bitwarden CLI only.\n")
     try:

@@ -59,10 +59,19 @@ def rule_uris(items: list[Login], domain: str) -> list[dict]:
     return uris
 
 
-def choose_keep(items: list[Login]) -> Login:
-    """The item `bw edit` writes the merge on: it must hold the passkey or the attachments `bw` cannot move."""
+def choose_keep(items: list[Login], attachments_from: str | None = None) -> Login:
+    """The item `bw edit` writes the merge on: it must hold the passkey or the attachments `bw` cannot move.
+
+    `attachments_from` is the login whose attachments the user keeps; a passkey still wins over it.
+    """
     ordered = sorted(items, key=lambda i: i.revision, reverse=True)
-    return next((i for i in ordered if i.passkeys), None) or next((i for i in ordered if i.attachments), None) or ordered[0]
+    chosen = next((i for i in ordered if i.id == attachments_from), None)
+    return (next((i for i in ordered if i.passkeys), None) or chosen
+            or next((i for i in ordered if i.attachments), None) or ordered[0])
+
+
+def field_key(f: dict) -> tuple:
+    return f.get("name"), f.get("value"), f.get("type")
 
 
 def default_merge(items: list[Login], domain: str) -> dict:
@@ -88,6 +97,8 @@ def default_merge(items: list[Login], domain: str) -> dict:
         "totpFrom": totp_from.id if totp_from else None,
         "notesFrom": notes_from,
         "folderFrom": folder_from.id if folder_from else None,
+        "fieldsFrom": [i.id for i in [keep, *[o for o in ordered if o is not keep]] if i.raw.get("fields")],
+        "attachmentsFrom": keep.id if any(i.attachments for i in items) else None,
     }
 
 
@@ -133,7 +144,9 @@ def normalize(decision: dict, group: dict, items: dict[str, Login]) -> dict:
         members = [items[i] for i in m["include"] if i in items]
         if not members:
             continue
-        m["keep"] = choose_keep(members).id
+        m["keep"] = choose_keep(members, m.get("attachmentsFrom")).id
+        if "attachmentsFrom" in m:
+            m["attachmentsFrom"] = m["keep"] if any(i.attachments for i in members) else None
         if "urisFrom" in m:
             picked = [items[i] for i in m["urisFrom"] if i in items] or members
             m["uris"] = rule_uris(picked, main_domain(members) or group.get("domain") or "")
@@ -189,11 +202,14 @@ def build_payload(decision: dict, items: dict[str, Login]) -> dict:
             notes.append(text)
     payload["notes"] = NOTES_SEPARATOR.join(notes) or None
 
-    fields = list(payload.get("fields") or [])
-    keys = {(f.get("name"), f.get("value"), f.get("type")) for f in fields}
-    for m in members:
+    if "fieldsFrom" in decision:
+        fields, sources = [], [items[i] for i in decision["fieldsFrom"]]
+    else:
+        fields, sources = list(payload.get("fields") or []), members
+    keys = {field_key(f) for f in fields}
+    for m in sources:
         for f in m.raw.get("fields") or []:
-            key = (f.get("name"), f.get("value"), f.get("type"))
+            key = field_key(f)
             if key not in keys:
                 keys.add(key)
                 fields.append(f)
@@ -230,8 +246,11 @@ def validate(decision: dict, group: dict) -> str | None:
         for key in ("totpFrom", "folderFrom"):
             if m.get(key) and m[key] not in include:
                 return "values must come from logins of the merge"
-        if not set(m.get("notesFrom") or []) <= include or not set(m.get("urisFrom") or []) <= include:
+        if not set(m.get("notesFrom") or []) <= include or not set(m.get("urisFrom") or []) <= include \
+                or not set(m.get("fieldsFrom") or []) <= include:
             return "values must come from logins of the merge"
+        if m.get("attachmentsFrom") and m["attachmentsFrom"] != m["keep"]:
+            return "attachments can only stay on the login that holds the passkey"
         if not (m.get("name") or "").strip():
             return "the name cannot be empty"
         for u in m.get("uris") or []:
@@ -282,6 +301,10 @@ def describe_differences(group: dict, names: dict[str, str]) -> list[str]:
                 out.append(f'{what} of "{m["name"]}" taken from {label(m.get(key))}')
         if ref and m["notesFrom"] != ref["notesFrom"]:
             out.append("notes kept from: " + (", ".join(label(i) for i in m["notesFrom"]) or "none"))
+        if ref and "fieldsFrom" in m and set(m["fieldsFrom"]) != set(ref.get("fieldsFrom") or []):
+            out.append("custom fields kept from: " + (", ".join(label(i) for i in m["fieldsFrom"]) or "none"))
+        if ref and m.get("attachmentsFrom") != ref.get("attachmentsFrom"):
+            out.append(f"attachments kept from {label(m.get('attachmentsFrom'))}")
     in_merge = {i for m in d["merges"] for i in m["include"]}
     left = [i for i in group["items"] if i not in in_merge and i not in d["trash"]]
     if s["merges"] and left and len(group["items"]) > 1:

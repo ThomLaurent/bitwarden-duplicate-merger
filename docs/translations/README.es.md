@@ -22,22 +22,22 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 
 ## Cómo funciona
 
-1. **Inicia la herramienta.** La CLI de Bitwarden desbloquea la caja fuerte y se abre una página en tu navegador.
+1. **Inicia la herramienta.** Se abre una página en tu navegador: pruébala con datos de demostración o inicia sesión en tu caja fuerte.
 2. **Revisa las sugerencias.** Los inicios de sesión con el mismo dominio y usuario se agrupan. Los grupos que la regla no puede resolver sola (contraseñas distintas, passkeys...) se marcan para ti.
-3. **Cambia lo que quieras**: qué entradas fusionar (varias fusiones por sitio si hace falta), nombre, contraseña, TOTP, notas, URIs, entradas a la papelera. Agrupa entradas a mano si hace falta (`ebay.es` y `ebay.com`).
+3. **Cambia lo que quieras**: qué entradas fusionar (arrastra una sobre otra, varias fusiones por sitio si hace falta), nombre, contraseña, TOTP, carpeta, notas, campos personalizados, adjuntos, URIs, entradas a la papelera. Agrupa entradas a mano si hace falta (`ebay.es` y `ebay.com`).
 4. **Para y continúa cuando quieras.** Las decisiones se guardan en un archivo, incluso tras reiniciar.
 5. **Aplica** todos los grupos validados o solo algunos. Un informe muestra lo realizado, empezando por lo que decidiste distinto de la regla.
 
 ## Garantías
 
-- **Tu contraseña maestra nunca llega a la herramienta.** Solo la lee la CLI de Bitwarden; la herramienta recibe la clave de sesión y la guarda en memoria.
+- **Tu contraseña maestra va directamente a la CLI de Bitwarden.** La escribes en la página local; la herramienta se la pasa a `bw` mediante una variable de entorno, nunca la guarda y solo conserva en memoria la clave de sesión que devuelve `bw`.
 - **Ningún secreto se escribe en disco ni en registros.** Contraseñas, claves TOTP, campos y notas se comparan en memoria. La página muestra uno solo si pulsas "show".
 - **Nada cambia sin tu validación**, y solo se aplican los grupos validados.
 - **Ningún plan obsoleto.** Justo antes de cada grupo, la herramienta comprueba con Bitwarden que ningún elemento cambió desde tu revisión. Si cambió, el grupo se omite y se indica.
 - **Reversible.** Los duplicados van a la papelera de Bitwarden (30 días), los elementos conservados mantienen su ID, adjuntos y passkeys, y se hace una copia cifrada antes de aplicar.
 - **Solo local.** La página se sirve en `127.0.0.1` con un token aleatorio. Sin acceso a la red salvo `bw` hacia tu servidor de Bitwarden, y la descarga de `bw` descrita abajo.
 - **CLI oficial de Bitwarden.** Si `bw` no está instalado, la herramienta ofrece descargarlo desde las versiones de Bitwarden en GitHub y comprueba su SHA-256. Mantiene esa copia actualizada, comprobándolo una vez al mes.
-- **Pequeña y legible.** Unas 2.300 líneas de Python y JavaScript, solo biblioteca estándar, sin dependencias que auditar.
+- **Pequeña y legible.** Unas 3.500 líneas de Python y JavaScript, solo biblioteca estándar, sin dependencias que auditar.
 
 ## Inicio rápido
 
@@ -47,9 +47,10 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 1. Descarga **`bw-dedupe-windows-x64.exe`** desde la [última versión](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest).
 2. Muévelo a una carpeta propia, por ejemplo una nueva carpeta `bw-dedupe` en Documentos. Tus decisiones e informes se guardan a su lado.
 3. Haz doble clic en él. Si Windows muestra «Windows protegió su PC», haz clic en **Más información** y luego en **Ejecutar de todas formas**: el archivo no está firmado.
-4. Se abre una ventana negra. La primera vez, ofrece descargar la herramienta oficial de línea de comandos de Bitwarden: pulsa Intro. Para echar antes un vistazo con una caja fuerte ficticia, escribe `D` y pulsa Intro.
-5. Elige dónde está tu cuenta (bitwarden.com, bitwarden.eu o tu propio servidor) e inicia sesión: correo, contraseña maestra y código de inicio de sesión en dos pasos si lo usas. No se ve nada mientras escribes la contraseña, es normal.
-6. La página de revisión se abre en tu navegador.
+4. Se abre una página en tu navegador. Elige **Try it on demo data** para echar un vistazo con una caja fuerte ficticia, o **Use my Bitwarden vault**.
+5. La primera vez, la página ofrece descargar la herramienta oficial de línea de comandos de Bitwarden. Después inicia sesión: servidor (bitwarden.com, bitwarden.eu o el tuyo), correo, contraseña maestra y código de inicio de sesión en dos pasos si lo usas.
+
+No queda ninguna ventana abierta aparte de la página: sal con el botón de apagado arriba a la derecha. La herramienta también se detiene sola 15 minutos después de cerrar la página.
 
 </details>
 
@@ -59,9 +60,7 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 1. Descarga **`bw-dedupe-macos-arm64.zip`** desde la [última versión](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest). Funciona en Mac con chip de Apple (M1 o posterior); en un Mac con Intel, ejecútalo desde el código fuente.
 2. Abre el zip si Safari no lo hizo ya y mueve `bw-dedupe-macos-arm64` a una carpeta propia, por ejemplo una nueva carpeta `bw-dedupe` en Documentos. Tus decisiones e informes se guardan a su lado.
 3. Haz doble clic en él. La primera vez, macOS lo rechaza porque el archivo no está firmado: haz clic en **OK**, abre **Ajustes del Sistema**, luego **Privacidad y seguridad**, baja y haz clic en **Abrir igualmente**, y confirma.
-4. Se abre una ventana de Terminal. La primera vez, ofrece descargar la herramienta oficial de línea de comandos de Bitwarden: pulsa Intro. Para echar antes un vistazo con una caja fuerte ficticia, escribe `D` y pulsa Intro.
-5. Elige dónde está tu cuenta (bitwarden.com, bitwarden.eu o tu propio servidor) e inicia sesión: correo, contraseña maestra y código de inicio de sesión en dos pasos si lo usas. No se ve nada mientras escribes la contraseña, es normal.
-6. La página de revisión se abre en tu navegador.
+4. Se abre una ventana de Terminal y luego una página en tu navegador. Deja el Terminal abierto y sigue la página: demostración o tu caja fuerte, descarga de la herramienta de línea de comandos de Bitwarden la primera vez y luego inicio de sesión.
 
 </details>
 
@@ -77,7 +76,7 @@ chmod +x bw-dedupe-linux-x64
 ./bw-dedupe-linux-x64
 ```
 
-La primera vez, la herramienta ofrece descargar la CLI oficial de Bitwarden, o probar una caja fuerte de demostración. Inicia sesión cuando `bw` lo pida y revisa en la página que se abre.
+Luego sigue la página que se abre en tu navegador.
 
 </details>
 
@@ -98,7 +97,7 @@ python bw_dedupe.py
 
 </details>
 
-**Pruébala antes** con una caja fuerte ficticia, sin CLI de Bitwarden ni cuenta: escribe `D` cuando la herramienta ofrezca descargar la CLI, o iníciala desde una terminal con `--demo` (por ejemplo `python bw_dedupe.py --demo`). No se guarda nada en ninguna caja fuerte.
+**Pruébala antes** con una caja fuerte ficticia, sin CLI de Bitwarden ni cuenta: elige **Try it on demo data** en la primera página, o iníciala con `--demo` (por ejemplo `python bw_dedupe.py --demo`). No se guarda nada en ninguna caja fuerte.
 
 Los ejecutables incluyen su propio Python: siguen funcionando con cualquier versión de Python que tengas, mientras `bw` mantenga sus comandos. Cada uno se compila con GitHub Actions desde este repositorio y se verifica con:
 
