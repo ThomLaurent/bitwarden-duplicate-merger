@@ -12,6 +12,7 @@ import json
 import os
 import threading
 import time
+import webbrowser
 from pathlib import Path
 
 from . import report
@@ -445,6 +446,15 @@ class Session:
         g["note"] = ""
         result.update(outcome="applied")
         return result
+
+    def open_report(self, run_id: str) -> None:
+        """Open a run's report in the default browser, written again if it was deleted."""
+        run = self.run(run_id)
+        path = Path(run.get("report") or self.reports_dir / f"bw-dedupe-report-{run_id}.html")
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(report.render(run), encoding="utf-8")
+        webbrowser.open(path.resolve().as_uri())
 
     def run(self, run_id: str) -> dict:
         for r in self.data["runs"]:

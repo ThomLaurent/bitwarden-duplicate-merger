@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import bw_dedupe  # noqa: E402
 import demo_vault  # noqa: E402
-from bwdedupe import bwcli, server, unlock  # noqa: E402
+from bwdedupe import bwcli, server, unlock, update  # noqa: E402
 from bwdedupe.demo import DemoBw  # noqa: E402
 from bwdedupe.state import SessionError  # noqa: E402
 from bwdedupe.psl import registrable_domain  # noqa: E402
@@ -118,6 +118,12 @@ class FlowTest(unittest.TestCase):
         stored += Path(run["report"]).read_text(encoding="utf-8")
         for secret in demo_vault.SECRETS:
             self.assertNotIn(secret, stored)
+
+        Path(run["report"]).unlink()
+        with mock.patch("webbrowser.open") as browser:
+            s.open_report(run["id"])
+        browser.assert_called_once_with(Path(run["report"]).resolve().as_uri())
+        self.assertTrue(Path(run["report"]).is_file())
 
     def test_resume_flags_changed_items(self):
         s = self.session()
@@ -383,6 +389,28 @@ class DataFolderTest(unittest.TestCase):
                 self.assertEqual(bw_dedupe.data_folder(), exe.parent)
         with mock.patch.object(sys, "frozen", True, create=True):
             self.assertEqual(bw_dedupe.data_folder(), Path())
+
+    def test_macos_app_keeps_files_next_to_the_bundle(self):
+        folder = Path(tempfile.gettempdir()).resolve() / "tools"
+        exe = folder / "Bitwarden duplicate merger.app" / "Contents" / "MacOS" / "bw-dedupe"
+        with mock.patch.object(Path, "cwd", return_value=Path(exe.anchor)), mock.patch.object(sys, "executable", str(exe)), \
+                mock.patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(bw_dedupe.data_folder(), folder)
+
+
+class UpdateTest(unittest.TestCase):
+    def test_newer_release(self):
+        def answer(tag):
+            return lambda url, timeout: json.dumps({"tag_name": tag, "html_url": "https://evil.test"}).encode()
+        self.assertEqual(update.newer_release("1.0.0", answer("v1.2.0")),
+                         {"version": "1.2.0", "url": f"https://github.com/{update.REPO}/releases/tag/v1.2.0"})
+        for tag in ("v1.0.0", "v0.9", "nightly", "v1.2.0<script>"):
+            self.assertIsNone(update.newer_release("1.0.0", answer(tag)), tag)
+
+        def offline(url, timeout):
+            raise OSError("no network")
+        self.assertIsNone(update.newer_release("1.0.0", offline))
+        self.assertIsNone(update.newer_release("1.0.0", lambda url, timeout: b"not json"))
 
 
 class PslTest(unittest.TestCase):

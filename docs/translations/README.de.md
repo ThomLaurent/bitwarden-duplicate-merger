@@ -35,9 +35,9 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 - **Nichts ändert sich ohne deine Bestätigung**, und nur bestätigte Gruppen werden angewendet.
 - **Kein veralteter Plan.** Direkt vor jeder Gruppe prüft das Tool bei Bitwarden, dass sich seit deiner Prüfung nichts geändert hat. Sonst wird die Gruppe übersprungen und gemeldet.
 - **Umkehrbar.** Duplikate landen im Bitwarden-Papierkorb (30 Tage), behaltene Einträge behalten ID, Anhänge und Passkeys, und vor dem Anwenden wird ein verschlüsseltes Backup erstellt.
-- **Nur lokal.** Die Seite läuft auf `127.0.0.1` mit einem Zufallstoken. Kein Netzwerkzugriff außer `bw` zu deinem Bitwarden-Server und dem unten beschriebenen Download von `bw`.
+- **Nur lokal.** Die Seite läuft auf `127.0.0.1` mit einem Zufallstoken. Kein Netzwerkzugriff außer `bw` zu deinem Bitwarden-Server, dem unten beschriebenen Download von `bw` und einer Prüfung beim Start auf ein neueres Release dieses Tools (sie zeigt nur einen Link; nichts wird heruntergeladen).
 - **Offizielle Bitwarden-CLI.** Ist `bw` nicht installiert, bietet das Tool an, es aus den Bitwarden-Releases auf GitHub herunterzuladen, und prüft die SHA-256-Prüfsumme. Diese Kopie hält es aktuell und prüft dafür einmal im Monat.
-- **Klein und lesbar.** Rund 3.500 Zeilen Python und JavaScript, nur Standardbibliothek, keine Abhängigkeiten zu prüfen.
+- **Klein und lesbar.** Rund 3.500 Zeilen Python und JavaScript, nur Standardbibliothek. Die ausführbaren Dateien für Windows und macOS enthalten zusätzlich eine fest versionierte Bibliothek, pywebview, für ihr Fenster.
 
 ## Schnellstart
 
@@ -47,10 +47,10 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 1. Lade **`bw-dedupe-windows-x64.exe`** aus dem [neuesten Release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest) herunter.
 2. Leg die Datei in einen eigenen Ordner, zum Beispiel einen neuen Ordner `bw-dedupe` unter Dokumente. Deine Entscheidungen und Berichte werden daneben gespeichert.
 3. Doppelklicke sie. Zeigt Windows „Der Computer wurde durch Windows geschützt“, klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**: Die Datei ist nicht signiert.
-4. Eine Seite öffnet sich in deinem Browser. Wähle **Try it on demo data**, um dich in einem erfundenen Tresor umzusehen, oder **Use my Bitwarden vault**.
+4. Das Tool öffnet sich in einem eigenen Fenster. Wähle **Try it on demo data**, um dich in einem erfundenen Tresor umzusehen, oder **Use my Bitwarden vault**.
 5. Beim ersten Mal bietet die Seite an, das offizielle Bitwarden-Kommandozeilentool herunterzuladen. Danach wählst du deinen Server (bitwarden.com, bitwarden.eu oder dein eigener) und meldest dich an: Ein Terminal-Fenster öffnet sich, in dem Bitwarden nach E-Mail, Master-Passwort und dem Code der zweistufigen Anmeldung fragt.
 
-Außer der Seite bleibt kein Fenster offen: Beende das Tool mit dem Ein/Aus-Knopf oben rechts. Es beendet sich auch selbst wenige Minuten nachdem die Seite geschlossen wurde.
+Zum Beenden schließe das Fenster oder nutze den Ein/Aus-Knopf oben rechts. Ohne die Microsoft-Edge-WebView2-Runtime (Teil von Windows 10 und 11, sofern nicht entfernt) öffnet sich das Tool stattdessen im Browser und beendet sich wenige Minuten nachdem die Seite geschlossen wurde.
 
 </details>
 
@@ -58,9 +58,9 @@ Außer der Seite bleibt kein Fenster offen: Beende das Tool mit dem Ein/Aus-Knop
 <summary><b>macOS</b></summary>
 
 1. Lade **`bw-dedupe-macos-arm64.zip`** aus dem [neuesten Release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest) herunter. Es läuft auf Macs mit Apple-Chip (M1 oder neuer); auf einem Intel-Mac starte es aus dem Quellcode.
-2. Öffne die ZIP-Datei, falls Safari das nicht schon getan hat, und leg `bw-dedupe-macos-arm64` in einen eigenen Ordner, zum Beispiel einen neuen Ordner `bw-dedupe` unter Dokumente. Deine Entscheidungen und Berichte werden daneben gespeichert.
+2. Öffne die ZIP-Datei, falls Safari das nicht schon getan hat, und leg **Bitwarden duplicate merger** in einen eigenen Ordner, zum Beispiel einen neuen Ordner `bw-dedupe` unter Dokumente. Deine Entscheidungen und Berichte werden daneben gespeichert.
 3. Doppelklicke die Datei. Beim ersten Mal lehnt macOS sie ab, weil sie nicht signiert ist: Klicke auf **Fertig**, öffne die **Systemeinstellungen**, dann **Datenschutz & Sicherheit**, scrolle nach unten, klicke auf **Dennoch öffnen** und bestätige.
-4. Ein Terminal-Fenster öffnet sich, dann eine Seite im Browser. Lass das Terminal offen und folge der Seite: Demo oder dein Tresor, beim ersten Mal Download des Bitwarden-Kommandozeilentools, dann Anmeldung.
+4. Das Tool öffnet sich in einem eigenen Fenster: Demo oder dein Tresor, beim ersten Mal Download des Bitwarden-Kommandozeilentools, dann Anmeldung.
 
 </details>
 

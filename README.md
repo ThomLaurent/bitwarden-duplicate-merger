@@ -38,9 +38,9 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 - **Nothing changes without your validation**, and only the groups you validated are applied.
 - **No stale plan.** Right before each group is applied, the tool checks with Bitwarden that none of its items changed since your review. Changed groups are skipped and reported.
 - **Reversible.** Duplicates go to the Bitwarden trash (30 days), kept items keep their ID, attachments and passkeys, and an encrypted backup is made before applying.
-- **Local only.** The page is served on `127.0.0.1` with a random token. No network access other than `bw` talking to your Bitwarden server, and the download of `bw` below.
+- **Local only.** The page is served on `127.0.0.1` with a random token. No network access other than `bw` talking to your Bitwarden server, the download of `bw` below, and one check at launch for a newer release of this tool (it only shows a link; nothing is downloaded).
 - **Official Bitwarden CLI.** If `bw` is not installed, the tool offers to download it from Bitwarden's releases on GitHub and checks its SHA-256. It keeps that copy up to date, checking once a month.
-- **Small and readable.** About 3,500 lines of Python and JavaScript, standard library only, no dependency to audit.
+- **Small and readable.** About 3,500 lines of Python and JavaScript, standard library only. The Windows and macOS executables add one pinned library, pywebview, for their window.
 
 ## Quick start
 
@@ -50,10 +50,10 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 1. Download **`bw-dedupe-windows-x64.exe`** from the [latest release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest).
 2. Move it to a folder of its own, for example a new `bw-dedupe` folder in Documents. Your decisions and reports are saved next to it.
 3. Double-click it. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**: the file is not signed.
-4. A page opens in your browser. Choose **Try it on demo data** to look around on a made-up vault, or **Use my Bitwarden vault**.
+4. The tool opens in its own window. Choose **Try it on demo data** to look around on a made-up vault, or **Use my Bitwarden vault**.
 5. The first time, the page offers to download the official Bitwarden command-line tool. Then pick your server (bitwarden.com, bitwarden.eu or your own) and log in: a terminal window opens where Bitwarden asks for your email, master password and two-step login code.
 
-No window stays open besides the page: quit with the power button at the top right. The tool also stops by itself a few minutes after the page is closed.
+Close the window, or use the power button at the top right, to quit. Without the Microsoft Edge WebView2 runtime (part of Windows 10 and 11 unless removed), the tool opens in your browser instead and stops by itself a few minutes after the page is closed.
 
 </details>
 
@@ -61,9 +61,9 @@ No window stays open besides the page: quit with the power button at the top rig
 <summary><b>macOS</b></summary>
 
 1. Download **`bw-dedupe-macos-arm64.zip`** from the [latest release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest). It runs on Macs with an Apple chip (M1 or later); on an Intel Mac, run from source.
-2. Open the zip if Safari did not already, then move `bw-dedupe-macos-arm64` to a folder of its own, for example a new `bw-dedupe` folder in Documents. Your decisions and reports are saved next to it.
+2. Open the zip if Safari did not already, then move **Bitwarden duplicate merger** to a folder of its own, for example a new `bw-dedupe` folder in Documents. Your decisions and reports are saved next to it.
 3. Double-click it. The first time, macOS refuses because the file is not signed: click **Done**, open **System Settings**, then **Privacy & Security**, scroll down and click **Open Anyway**, then confirm.
-4. A Terminal window opens, then a page in your browser. Leave the Terminal window open and follow the page: demo data or your vault, download of the Bitwarden command-line tool the first time, then login.
+4. The tool opens in its own window: demo data or your vault, download of the Bitwarden command-line tool the first time, then login.
 
 </details>
 

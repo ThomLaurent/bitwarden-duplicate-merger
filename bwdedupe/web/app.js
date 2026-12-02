@@ -181,7 +181,7 @@ function render() {
   const app = document.getElementById("app");
   const s = ui.state;
   if (!s.unlocked) {
-    const key = JSON.stringify([s.setup, s.unlockError, s.unlockPending]);
+    const key = JSON.stringify([s.setup, s.unlockError, s.unlockPending, s.update]);
     if (key === ui.setupKey && app.querySelector(".welcome")) return;
     ui.setupKey = key;
     app.replaceChildren(renderSetup());
@@ -240,7 +240,7 @@ function renderSetup() {
         h("button", { class: "abtn main", disabled: busy, autofocus: true, onclick: open },
           icon("lock"), st.unlockPending ? "Open the window again" : loggedIn ? "Unlock in a terminal" : "Log in in a terminal"))];
   }
-  return h("div", { class: "welcome" }, h("div", { class: "wcard" }, card, status));
+  return h("div", { class: "welcome" }, h("div", { class: "wcard" }, card, status, updateNotice()));
 }
 
 function renderServerChoice(busy) {
@@ -274,6 +274,7 @@ function renderTop() {
     h("span", { class: "meter", title: `${done} applied, ${validated} validated, ${total} groups`,
       style: `--p:${total ? ((done + validated) / total) * 100 : 0}%` }, h("i"), `${done + validated}/${total}`),
     h("span", { class: "spacer" }),
+    updateNotice(),
     h("button", { class: "ibtn", title: dark ? "Switch to the light theme" : "Switch to the dark theme",
       "aria-label": "Switch theme", onclick: () => { if (dark) { ui.themeAsk = true; render(); } else setTheme("dark"); } },
     icon(dark ? "sun" : "moon")),
@@ -1210,15 +1211,13 @@ function renderProgress() {
 }
 
 async function openReport(runId) {
-  const tab = window.open("", "_blank");
-  try {
-    const html = await api(`/api/report?run=${encodeURIComponent(runId)}`);
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    if (tab) tab.location = url; else window.location = url;
-  } catch (err) {
-    if (tab) tab.close();
-    toast(err.message);
-  }
+  try { await api("/api/report/open", { run: runId }); } catch (err) { toast(err.message); }
+}
+
+function updateNotice() {
+  const u = ui.state.update;
+  return u && h("a", { class: "tag update", href: u.url, target: "_blank", rel: "noopener",
+    title: "Opens the release page in your browser. The tool downloads nothing." }, `Version ${u.version} available`);
 }
 
 // All logins
@@ -1324,6 +1323,8 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "v" && sel && editable(sel)) validate(sel, true);
   else if (e.key === "/") { e.preventDefault(); document.getElementById("q")?.focus(); }
 });
+
+addEventListener("bwdedupe-busy", () => toast("Changes are being applied. Wait for the end before closing the window."));
 
 addEventListener("resize", () => { if (ui.state?.unlocked && ui.view === "review") render(); });
 

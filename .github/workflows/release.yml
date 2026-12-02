@@ -24,10 +24,12 @@ jobs:
           - os: windows-latest
             asset: bw-dedupe-windows-x64.exe
             package: bw-dedupe-windows-x64.exe
-          # Zipped so the executable keeps its permission bit once downloaded with a browser.
+            window: windows
+          # The app bundle is zipped, as a folder can't be downloaded otherwise.
           - os: macos-latest
-            asset: bw-dedupe-macos-arm64
+            asset: Bitwarden duplicate merger.app
             package: bw-dedupe-macos-arm64.zip
+            window: macos
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -35,17 +37,31 @@ jobs:
         with:
           python-version-file: .python-version
       - run: python -m unittest discover -s tests -v
+      - name: Check the version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: test "v$(python -c 'import bwdedupe; print(bwdedupe.__version__)')" = "${{ github.ref_name }}"
       - run: python -m pip install pyinstaller==6.11.1
+      # Without it (Linux), the executable uses the browser.
+      - name: Install pywebview
+        if: matrix.window
+        run: python -m pip install --require-hashes -r packaging/requirements-${{ matrix.window }}.txt
       - run: pyinstaller --distpath dist packaging/bw-dedupe.spec
       - name: Rename and smoke test
         shell: bash
         run: |
-          src=dist/bw-dedupe; [ -f dist/bw-dedupe.exe ] && src=dist/bw-dedupe.exe
-          mv "$src" "dist/${{ matrix.asset }}"
-          "dist/${{ matrix.asset }}" --help
+          if [ -d "dist/${{ matrix.asset }}" ]; then
+            exe="dist/${{ matrix.asset }}/Contents/MacOS/bw-dedupe"
+          else
+            src=dist/bw-dedupe; [ -f dist/bw-dedupe.exe ] && src=dist/bw-dedupe.exe
+            exe="dist/${{ matrix.asset }}"
+            mv "$src" "$exe"
+          fi
+          "$exe" --help
+          if [ -n "${{ matrix.window }}" ]; then "$exe" --check-window; fi
       - name: Zip
         if: matrix.package != matrix.asset
-        run: cd dist && zip "${{ matrix.package }}" "${{ matrix.asset }}"
+        run: cd dist && zip -qry "${{ matrix.package }}" "${{ matrix.asset }}"
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: dist/${{ matrix.package }}

@@ -69,9 +69,9 @@ def ssl_context() -> ssl.SSLContext:
     return context
 
 
-def fetch(url: str, accept: str = "application/vnd.github+json") -> bytes:
+def fetch(url: str, accept: str = "application/vnd.github+json", timeout: float = 120) -> bytes:
     request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "bw-dedupe"})
-    with urllib.request.urlopen(request, timeout=120, context=ssl_context()) as response:
+    with urllib.request.urlopen(request, timeout=timeout, context=ssl_context()) as response:
         return response.read()
 
 

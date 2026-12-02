@@ -18,7 +18,9 @@ From source (Python 3.10 or later, no package to install):
 python bw_dedupe.py
 ```
 
-A page opens in your browser and guides each step. Only the master password is typed elsewhere, in a terminal window.
+The tool opens in its own window and guides each step. Only the master password is typed elsewhere, in a terminal window.
+
+The window uses the system web engine through pywebview, bundled in the Windows and macOS executables: Microsoft Edge WebView2 on Windows, WebKit on macOS. The tool uses your browser instead when pywebview is missing (Linux executable, run from source without it installed), when the web engine fails to start, or with `--browser`. From source, `pip install pywebview` gives the window (on Linux it also needs GTK or Qt, see the pywebview documentation).
 
 1. **Demo data or your vault.** The page always asks first, unless the tool was started with `--demo`.
 2. **Bitwarden CLI.** When `bw` is not found, the page offers to download it (see [Bitwarden CLI](#bitwarden-cli)).
@@ -28,9 +30,13 @@ Only `bw` reads what you type in that window: the tool never receives the master
 
 If `BW_SESSION` holds a valid session key, choosing your vault opens it directly.
 
-The Windows executable has no console window: quit from the page (power button), or close the page and the tool stops by itself about 3 minutes later (the open page pings it every 50 seconds). On macOS and Linux, the terminal window that starts with the tool can also stop it with `Ctrl+C`.
+Close the window or use the power button to quit. While changes are being applied, closing the window is refused until the end.
 
-- Run it again from the same folder to resume: decisions are stored in `bw-dedupe-session.json`, reports in `bw-dedupe-reports`. Both go to the current folder, except when the executable starts in your home folder (double-click on macOS and most Linux desktops): then they go next to the executable.
+In the browser, the Windows executable has no console window: quit from the page (power button), or close the page and the tool stops by itself about 3 minutes later (the open page pings it every 50 seconds). When started from a terminal, `Ctrl+C` also stops it.
+
+At launch, the tool asks GitHub for the latest release of this tool. When it is newer, a **Version x.y.z available** link opens the release page in your browser. Nothing is downloaded or installed. `--no-update-check` turns this off.
+
+- Run it again from the same folder to resume: decisions are stored in `bw-dedupe-session.json`, reports in `bw-dedupe-reports`. Both go to the current folder, except when the executable starts in your home folder or at the root of the disk (double-click on macOS and most Linux desktops): then they go next to the executable, or next to the app on macOS.
 - The vault is locked when you quit, unless `BW_SESSION` was already set or `--keep-unlocked` is passed.
 - Self-hosted servers: not tested, but the tool only uses standard `bw` commands.
 
@@ -94,7 +100,9 @@ Each run writes `bw-dedupe-reports/bw-dedupe-report-<date>.html`, which opens wi
 | `--workfile <path>` | Work file holding your decisions. Default: `bw-dedupe-session.json`. |
 | `--reports <path>` | Folder for reports and backups. Default: `bw-dedupe-reports`. |
 | `--port <n>` | Local port. Default: random. |
-| `--no-browser` | Does not open the browser; open the printed link yourself. |
+| `--no-browser` | Opens neither a window nor the browser; open the printed link yourself. |
+| `--browser` | Uses the browser even when a window is available. |
+| `--no-update-check` | Does not look for a newer release of this tool at launch. |
 | `--keep-unlocked` | Does not lock the vault when quitting. |
 | `--bw <path>` | Path of the `bw` executable. Default: found in `PATH`, or downloaded (see [Bitwarden CLI](#bitwarden-cli)). |
 | `--demo` | Made-up vault, no `bw` or account needed (see [Demo](#demo)). |

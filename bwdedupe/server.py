@@ -55,6 +55,9 @@ class App:
         self.error = ""
         self.bw_status: dict = {}
         self.last_seen = time.monotonic()
+        self.update: dict | None = None
+        self.on_quit: Callable[[], None] | None = None
+        self.stopping = False
 
     def serve(self, port: int) -> None:
         app = self
@@ -178,12 +181,18 @@ class App:
             self.busy = ""
 
     def shutdown(self) -> None:
+        with self.lock:
+            if self.stopping:
+                return
+            self.stopping = True
         bw = self.session.bw if self.session else None
         if self.lock_on_quit and bw and bw.session and not self.demo:
             try:
                 bw.lock()
             except BwError:
                 pass
+        if self.on_quit:
+            self.on_quit()
         threading.Thread(target=self.httpd.shutdown, daemon=True).start()
 
 
@@ -249,6 +258,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                 data["unlockPending"] = bool(self.app.unlock_token)
                 data["unlockError"] = self.app.unlock_error
                 data["demo"] = self.app.demo
+                data["update"] = self.app.update
                 return self.send_json(data)
             if url.path == "/api/ping":
                 return self.send_json({"ok": True})
@@ -308,6 +318,9 @@ class RequestHandler(BaseHTTPRequestHandler):
                 return self.send_json({"id": s.create_group(list(data["items"]))})
             elif path == "/api/rename":
                 return self.send_json({"count": s.rename(list(data["items"]))})
+            elif path == "/api/report/open":
+                with s.lock:
+                    s.open_report(str(data["run"]))
             elif path == "/api/refresh":
                 with s.lock:
                     s.ensure_idle()

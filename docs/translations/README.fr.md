@@ -35,9 +35,9 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 - **Rien ne change sans ta validation**, et seuls les groupes validés sont appliqués.
 - **Pas de plan périmé.** Juste avant chaque groupe, l'outil vérifie auprès de Bitwarden qu'aucun élément n'a changé depuis ta revue. Sinon le groupe est sauté et signalé.
 - **Réversible.** Les doublons vont dans la corbeille Bitwarden (30 jours), les éléments conservés gardent leur ID, pièces jointes et passkeys, et une sauvegarde chiffrée est faite avant d'appliquer.
-- **Local uniquement.** La page est servie sur `127.0.0.1` avec un jeton aléatoire. Aucun accès réseau hormis `bw` vers ton serveur Bitwarden, et le téléchargement de `bw` ci-dessous.
+- **Local uniquement.** La page est servie sur `127.0.0.1` avec un jeton aléatoire. Aucun accès réseau hormis `bw` vers ton serveur Bitwarden, le téléchargement de `bw` ci-dessous, et une vérification au lancement d'une version plus récente de cet outil (elle affiche seulement un lien ; rien n'est téléchargé).
 - **CLI Bitwarden officielle.** Si `bw` n'est pas installé, l'outil propose de le télécharger depuis les releases de Bitwarden sur GitHub et vérifie son SHA-256. Il tient cette copie à jour en vérifiant une fois par mois.
-- **Petit et lisible.** Environ 3 500 lignes de Python et JavaScript, bibliothèque standard uniquement, aucune dépendance à auditer.
+- **Petit et lisible.** Environ 3 500 lignes de Python et JavaScript, bibliothèque standard uniquement. Les exécutables Windows et macOS ajoutent une bibliothèque à version figée, pywebview, pour leur fenêtre.
 
 ## Démarrage rapide
 
@@ -47,10 +47,10 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 1. Télécharge **`bw-dedupe-windows-x64.exe`** dans la [dernière release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest).
 2. Range-le dans un dossier à lui, par exemple un nouveau dossier `bw-dedupe` dans Documents. Tes décisions et rapports sont enregistrés à côté.
 3. Double-clique dessus. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires**, puis **Exécuter quand même** : le fichier n'est pas signé.
-4. Une page s'ouvre dans ton navigateur. Choisis **Try it on demo data** pour faire un tour sur un coffre fictif, ou **Use my Bitwarden vault**.
+4. L'outil s'ouvre dans sa propre fenêtre. Choisis **Try it on demo data** pour faire un tour sur un coffre fictif, ou **Use my Bitwarden vault**.
 5. La première fois, la page propose de télécharger l'outil en ligne de commande officiel de Bitwarden. Choisis ensuite ton serveur (bitwarden.com, bitwarden.eu ou le tien) et connecte-toi : une fenêtre de terminal s'ouvre, où Bitwarden demande ton e-mail, ton mot de passe maître et ton code de connexion en deux étapes.
 
-Aucune fenêtre ne reste ouverte à part la page : quitte avec le bouton marche/arrêt en haut à droite. L'outil s'arrête aussi tout seul quelques minutes après la fermeture de la page.
+Pour quitter, ferme la fenêtre ou utilise le bouton marche/arrêt en haut à droite. Sans le runtime Microsoft Edge WebView2 (présent dans Windows 10 et 11 sauf s'il a été retiré), l'outil s'ouvre dans ton navigateur et s'arrête tout seul quelques minutes après la fermeture de la page.
 
 </details>
 
@@ -58,9 +58,9 @@ Aucune fenêtre ne reste ouverte à part la page : quitte avec le bouton marche/
 <summary><b>macOS</b></summary>
 
 1. Télécharge **`bw-dedupe-macos-arm64.zip`** dans la [dernière release](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest). Il fonctionne sur les Mac à puce Apple (M1 ou plus récent) ; sur un Mac Intel, lance-le depuis les sources.
-2. Ouvre le zip si Safari ne l'a pas déjà fait, puis range `bw-dedupe-macos-arm64` dans un dossier à lui, par exemple un nouveau dossier `bw-dedupe` dans Documents. Tes décisions et rapports sont enregistrés à côté.
+2. Ouvre le zip si Safari ne l'a pas déjà fait, puis range **Bitwarden duplicate merger** dans un dossier à lui, par exemple un nouveau dossier `bw-dedupe` dans Documents. Tes décisions et rapports sont enregistrés à côté.
 3. Double-clique dessus. La première fois, macOS refuse car le fichier n'est pas signé : clique sur **OK**, ouvre **Réglages Système**, puis **Confidentialité et sécurité**, descends et clique sur **Ouvrir quand même**, puis confirme.
-4. Une fenêtre Terminal s'ouvre, puis une page dans ton navigateur. Laisse le Terminal ouvert et suis la page : démo ou ton coffre, téléchargement de l'outil en ligne de commande Bitwarden la première fois, puis connexion.
+4. L'outil s'ouvre dans sa propre fenêtre : démo ou ton coffre, téléchargement de l'outil en ligne de commande Bitwarden la première fois, puis connexion.
 
 </details>
 

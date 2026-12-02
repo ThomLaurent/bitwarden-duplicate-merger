@@ -11,7 +11,9 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 
 | Path | Role |
 |---|---|
-| `bw_dedupe.py` | Entry point: arguments, starts the server, quits when idle without a console. |
+| `bw_dedupe.py` | Entry point: arguments, starts the server, opens the window or the browser, quits when idle in the browser without a console. |
+| `bwdedupe/window.py` | The page in a pywebview window (system web engine); the browser is the fallback. |
+| `bwdedupe/update.py` | Looks for a newer release of this tool at launch, to show a link. Downloads nothing. |
 | `bwdedupe/bwcli.py` | Finds `bw`, or downloads the official build from Bitwarden's GitHub releases (SHA-256 checked). |
 | `bwdedupe/demo.py` | Made-up vault and in-process `bw` stand-in for `--demo`, shared with the tests. |
 | `bwdedupe/vault.py` | `Bw` wrapper around the `bw` CLI, `Login` parsing, non-secret item summaries. |
@@ -26,7 +28,8 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 | `docs/translations/` | Translated READMEs. |
 | `tools/screenshots.cjs` | Regenerates `docs/screenshots/` with Playwright. |
 | `tools/use-cases.cjs` | Regenerates the screenshots of `docs/USE_CASES.md` from the demo. |
-| `packaging/bw-dedupe.spec` | PyInstaller spec for the standalone executables. |
+| `packaging/bw-dedupe.spec` | PyInstaller spec for the standalone executables (an app bundle on macOS). |
+| `packaging/requirements-*.txt` | pywebview and its dependencies for the Windows and macOS builds, pinned with hashes (`uv pip compile --generate-hashes`). |
 | `.github/workflows/` | `tests.yml` (CI), `release.yml` (executables on `v*` tags, with build attestations). |
 
 ## Data model
@@ -43,9 +46,9 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 3. Before applying a group, compare each item's `revisionDate` with `group["revisions"]`. Any difference: skip the group, mark it `stale`.
 4. Edit the kept item first; delete (trash) the others only if the edit succeeded and kept passkeys survived.
 5. The server binds 127.0.0.1, checks the `Host` header and the `X-Token` header, and does not log requests.
-6. Standard library only, Python 3.10+. Do not add dependencies: the tool must keep working years after download.
+6. Standard library only, Python 3.10+, with one exception: pywebview, optional, pinned with hashes in `packaging/requirements-<os>.txt` and bundled in the Windows and macOS executables. Without it the tool uses the browser. Do not add other dependencies: the tool must keep working years after download.
 7. UI code renders vault values with `textContent` (the `h()` helper), never `innerHTML`.
-8. No network access besides `bw`, except `bwcli.py`: it downloads `bw` from Bitwarden's GitHub releases only (asking first, then a monthly update) and checks the SHA-256 before saving it.
+8. No network access besides `bw`, except `bwcli.py`: it downloads `bw` from Bitwarden's GitHub releases only (asking first, then a monthly update) and checks the SHA-256 before saving it. And `update.py`: one request at launch to this repository's latest release, to show a link; it never downloads or runs anything.
 
 ## Commands
 
@@ -54,10 +57,12 @@ python -m unittest discover -s tests -v          # tests, no network, fake bw
 python bw_dedupe.py --demo                        # made-up vault, in memory
 python tests/demo_vault.py /tmp/demo.json         # same vault in a file, to test the unlock flow
 FAKE_VAULT=/tmp/demo.json python bw_dedupe.py --bw ./tests/fake_bw.py   # master password: master
-pyinstaller --distpath dist packaging/bw-dedupe.spec   # standalone executable
+pyinstaller --distpath dist packaging/bw-dedupe.spec   # standalone executable (Windows, macOS: install packaging/requirements-<os>.txt first)
 ```
 
 Test an executable without a release: Actions, `release`, Run workflow. It builds the three executables and attaches them to the run, without publishing anything. Or build for your own system with `pip install pyinstaller==6.11.1` and the `pyinstaller` command above.
+
+Release: set `__version__` in `bwdedupe/__init__.py`, then push the matching `v*` tag; the workflow fails when they differ. The update notice compares the latest release tag with this version.
 
 Screenshots: a release refreshes `docs/screenshots/` and commits them to `main`. By hand: start the tool with `--demo --no-browser`, then `node tools/screenshots.cjs <printed url> docs/screenshots` (needs `playwright`). The demo badge is hidden in screenshots.
 

@@ -35,9 +35,9 @@
 - **未经你确认不会做任何修改**，并且只应用已确认的组。
 - **不会执行过期的计划。** 应用每个组之前，工具会向 Bitwarden 确认其中的项在你审核后没有变化。若有变化，则跳过该组并在报告中说明。
 - **可撤销。** 重复项进入 Bitwarden 回收站（保留 30 天），保留的项保持原有 ID、附件和通行密钥，应用前还会生成加密备份。
-- **仅限本地。** 页面只在 `127.0.0.1` 上提供，并使用随机令牌保护。除 `bw` 连接你的 Bitwarden 服务器以及下文所述的 `bw` 下载外，没有任何网络访问。
+- **仅限本地。** 页面只在 `127.0.0.1` 上提供，并使用随机令牌保护。除 `bw` 连接你的 Bitwarden 服务器、下文所述的 `bw` 下载，以及启动时检查本工具是否有新版本（只显示链接，不会下载任何内容）外，没有任何网络访问。
 - **官方 Bitwarden CLI。** 如果没有安装 `bw`，本工具会提议从 Bitwarden 在 GitHub 上的发布版本下载，并校验其 SHA-256。之后每月检查一次，保持这份副本为最新版本。
-- **小巧易读。** 约 3500 行 Python 和 JavaScript，只用标准库，没有需要审计的依赖。
+- **小巧易读。** 约 3500 行 Python 和 JavaScript，只用标准库。Windows 和 macOS 可执行文件额外包含一个固定版本的库 pywebview，用于显示窗口。
 
 ## 快速开始
 
@@ -47,10 +47,10 @@
 1. 从 [最新版本](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest) 下载 **`bw-dedupe-windows-x64.exe`**。
 2. 把它放进单独的文件夹，例如在“文档”中新建一个 `bw-dedupe` 文件夹。你的决定和报告会保存在它旁边。
 3. 双击运行。如果 Windows 显示“Windows 已保护你的电脑”，点击 **更多信息**，再点击 **仍要运行**：该文件没有签名。
-4. 浏览器中会打开一个页面。选择 **Try it on demo data** 用虚构的密码库看看，或选择 **Use my Bitwarden vault**。
+4. 工具会在自己的窗口中打开。选择 **Try it on demo data** 用虚构的密码库看看，或选择 **Use my Bitwarden vault**。
 5. 第一次运行时，页面会提议下载 Bitwarden 官方命令行工具。然后选择服务器（bitwarden.com、bitwarden.eu 或你自己的）并登录：会打开一个终端窗口，Bitwarden 在其中询问电子邮件、主密码和两步登录验证码。
 
-除了页面之外不会留下任何窗口：用右上角的电源按钮退出。关闭页面几分钟后，工具也会自动停止。
+关闭窗口或点击右上角的电源按钮即可退出。如果没有 Microsoft Edge WebView2 运行时（Windows 10 和 11 自带，除非被移除），工具会改为在浏览器中打开，并在关闭页面几分钟后自动停止。
 
 </details>
 
@@ -58,9 +58,9 @@
 <summary><b>macOS</b></summary>
 
 1. 从 [最新版本](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest) 下载 **`bw-dedupe-macos-arm64.zip`**。它适用于搭载 Apple 芯片（M1 或更新）的 Mac；Intel Mac 请从源码运行。
-2. 如果 Safari 没有自动解压，请打开 zip 文件，然后把 `bw-dedupe-macos-arm64` 放进单独的文件夹，例如在“文稿”中新建一个 `bw-dedupe` 文件夹。你的决定和报告会保存在它旁边。
+2. 如果 Safari 没有自动解压，请打开 zip 文件，然后把 **Bitwarden duplicate merger** 放进单独的文件夹，例如在“文稿”中新建一个 `bw-dedupe` 文件夹。你的决定和报告会保存在它旁边。
 3. 双击运行。第一次运行时，macOS 会因为文件没有签名而拒绝：点击 **完成**，打开 **系统设置**，进入 **隐私与安全性**，向下滚动并点击 **仍要打开**，然后确认。
-4. 会先打开一个终端窗口，然后在浏览器中打开一个页面。保持终端窗口打开，按页面操作：选择演示或你的密码库，第一次运行时下载 Bitwarden 命令行工具，然后登录。
+4. 工具会在自己的窗口中打开：选择演示或你的密码库，第一次运行时下载 Bitwarden 命令行工具，然后登录。
 
 </details>
 

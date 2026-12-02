@@ -35,9 +35,9 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 - **Nada cambia sin tu validación**, y solo se aplican los grupos validados.
 - **Ningún plan obsoleto.** Justo antes de cada grupo, la herramienta comprueba con Bitwarden que ningún elemento cambió desde tu revisión. Si cambió, el grupo se omite y se indica.
 - **Reversible.** Los duplicados van a la papelera de Bitwarden (30 días), los elementos conservados mantienen su ID, adjuntos y passkeys, y se hace una copia cifrada antes de aplicar.
-- **Solo local.** La página se sirve en `127.0.0.1` con un token aleatorio. Sin acceso a la red salvo `bw` hacia tu servidor de Bitwarden, y la descarga de `bw` descrita abajo.
+- **Solo local.** La página se sirve en `127.0.0.1` con un token aleatorio. Sin acceso a la red salvo `bw` hacia tu servidor de Bitwarden, la descarga de `bw` descrita abajo y una comprobación al arrancar de si hay una versión más reciente de esta herramienta (solo muestra un enlace; no se descarga nada).
 - **CLI oficial de Bitwarden.** Si `bw` no está instalado, la herramienta ofrece descargarlo desde las versiones de Bitwarden en GitHub y comprueba su SHA-256. Mantiene esa copia actualizada, comprobándolo una vez al mes.
-- **Pequeña y legible.** Unas 3.500 líneas de Python y JavaScript, solo biblioteca estándar, sin dependencias que auditar.
+- **Pequeña y legible.** Unas 3.500 líneas de Python y JavaScript, solo biblioteca estándar. Los ejecutables de Windows y macOS añaden una biblioteca con versión fija, pywebview, para su ventana.
 
 ## Inicio rápido
 
@@ -47,10 +47,10 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 1. Descarga **`bw-dedupe-windows-x64.exe`** desde la [última versión](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest).
 2. Muévelo a una carpeta propia, por ejemplo una nueva carpeta `bw-dedupe` en Documentos. Tus decisiones e informes se guardan a su lado.
 3. Haz doble clic en él. Si Windows muestra «Windows protegió su PC», haz clic en **Más información** y luego en **Ejecutar de todas formas**: el archivo no está firmado.
-4. Se abre una página en tu navegador. Elige **Try it on demo data** para echar un vistazo con una caja fuerte ficticia, o **Use my Bitwarden vault**.
+4. La herramienta se abre en su propia ventana. Elige **Try it on demo data** para echar un vistazo con una caja fuerte ficticia, o **Use my Bitwarden vault**.
 5. La primera vez, la página ofrece descargar la herramienta oficial de línea de comandos de Bitwarden. Después elige tu servidor (bitwarden.com, bitwarden.eu o el tuyo) e inicia sesión: se abre una ventana de terminal donde Bitwarden pide tu correo, contraseña maestra y código de inicio de sesión en dos pasos.
 
-No queda ninguna ventana abierta aparte de la página: sal con el botón de apagado arriba a la derecha. La herramienta también se detiene sola unos minutos después de cerrar la página.
+Para salir, cierra la ventana o usa el botón de apagado arriba a la derecha. Sin el runtime Microsoft Edge WebView2 (incluido en Windows 10 y 11 salvo que se haya quitado), la herramienta se abre en tu navegador y se detiene sola unos minutos después de cerrar la página.
 
 </details>
 
@@ -58,9 +58,9 @@ No queda ninguna ventana abierta aparte de la página: sal con el botón de apag
 <summary><b>macOS</b></summary>
 
 1. Descarga **`bw-dedupe-macos-arm64.zip`** desde la [última versión](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest). Funciona en Mac con chip de Apple (M1 o posterior); en un Mac con Intel, ejecútalo desde el código fuente.
-2. Abre el zip si Safari no lo hizo ya y mueve `bw-dedupe-macos-arm64` a una carpeta propia, por ejemplo una nueva carpeta `bw-dedupe` en Documentos. Tus decisiones e informes se guardan a su lado.
+2. Abre el zip si Safari no lo hizo ya y mueve **Bitwarden duplicate merger** a una carpeta propia, por ejemplo una nueva carpeta `bw-dedupe` en Documentos. Tus decisiones e informes se guardan a su lado.
 3. Haz doble clic en él. La primera vez, macOS lo rechaza porque el archivo no está firmado: haz clic en **OK**, abre **Ajustes del Sistema**, luego **Privacidad y seguridad**, baja y haz clic en **Abrir igualmente**, y confirma.
-4. Se abre una ventana de Terminal y luego una página en tu navegador. Deja el Terminal abierto y sigue la página: demostración o tu caja fuerte, descarga de la herramienta de línea de comandos de Bitwarden la primera vez y luego inicio de sesión.
+4. La herramienta se abre en su propia ventana: demostración o tu caja fuerte, descarga de la herramienta de línea de comandos de Bitwarden la primera vez y luego inicio de sesión.
 
 </details>
 
