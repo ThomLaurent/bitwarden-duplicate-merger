@@ -35,7 +35,7 @@ class Places:
 
 
 class App:
-    """The web server and the start of a session: demo or own vault, bw download, server, login or unlock."""
+    """The web server and the start of a session: demo or own vault, bw download, server, then login or unlock in a terminal."""
 
     def __init__(self, session: Session | None, exe: str, lock_on_quit: bool, demo: bool = False,
                  places: Callable[[bool], Places] | None = None):
@@ -54,7 +54,6 @@ class App:
         self.busy = ""
         self.error = ""
         self.bw_status: dict = {}
-        self.need_code = False
         self.last_seen = time.monotonic()
 
     def serve(self, port: int) -> None:
@@ -75,9 +74,9 @@ class App:
 
     def setup_view(self) -> dict:
         status = self.bw_status
-        return {"step": self.step, "busy": self.busy, "error": self.error, "needCode": self.need_code,
+        return {"step": self.step, "busy": self.busy, "error": self.error,
                 "email": status.get("userEmail") or "", "server": status.get("serverUrl") or "",
-                "terminal": not self.demo and bool(self.exe), "unlockPending": bool(self.unlock_token)}
+                "unlockPending": bool(self.unlock_token)}
 
     def choose(self, mode: str) -> None:
         self.error = ""
@@ -133,21 +132,6 @@ class App:
         Bw(self.exe).run("config", "server", url)
         self.read_status()
 
-    def log_in(self, email: str, password: str, method: str, code: str) -> None:
-        def work() -> None:
-            try:
-                key = Bw(self.exe).log_in(email.strip(), password, method, code.strip())
-            except BwError as err:
-                if "code" in str(err).lower() or "two-step" in str(err).lower():
-                    self.need_code = True
-                raise
-            self.need_code = False
-            self.open_session(Bw(self.exe, key))
-        self.run_busy("Logging in...", work)
-
-    def unlock(self, password: str) -> None:
-        self.run_busy("Unlocking the vault...", lambda: self.open_session(Bw(self.exe, Bw(self.exe).unlock(password))))
-
     def open_session(self, bw: Bw) -> None:
         places = self.places(self.demo) if self.places else None
         if self.session is None or self.session.bw is not bw:
@@ -166,7 +150,7 @@ class App:
         if not self.session.unlocked:
             self.read_status()
 
-    # Unlock in a terminal window, for what the page cannot do (new device checks, some two-step methods)
+    # Login and unlock happen in a terminal window: bw reads the master password there, this tool never sees it.
 
     def request_unlock(self) -> None:
         self.unlock_token = secrets.token_urlsafe(24)
@@ -266,6 +250,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                 data["unlockError"] = self.app.unlock_error
                 data["demo"] = self.app.demo
                 return self.send_json(data)
+            if url.path == "/api/ping":
+                return self.send_json({"ok": True})
             if not s:
                 return self.fail(HTTPStatus.CONFLICT, "no vault open yet")
             if url.path == "/api/secret":
@@ -306,10 +292,6 @@ class RequestHandler(BaseHTTPRequestHandler):
                 app.download_bw()
             elif path == "/api/setup/server":
                 app.set_server(str(data.get("choice", "")), str(data.get("url", "")))
-            elif path == "/api/setup/login":
-                app.log_in(str(data["email"]), str(data["password"]), str(data.get("method", "")), str(data.get("code", "")))
-            elif path == "/api/setup/unlock":
-                app.unlock(str(data["password"]))
             elif path == "/api/quit":
                 self.send_json({"ok": True})
                 app.shutdown()

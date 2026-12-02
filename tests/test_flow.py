@@ -26,6 +26,7 @@ import bw_dedupe  # noqa: E402
 import demo_vault  # noqa: E402
 from bwdedupe import bwcli, server, unlock  # noqa: E402
 from bwdedupe.demo import DemoBw  # noqa: E402
+from bwdedupe.state import SessionError  # noqa: E402
 from bwdedupe.psl import registrable_domain  # noqa: E402
 from bwdedupe.rules import default_merge, upgrade_decision  # noqa: E402
 from bwdedupe.state import Session  # noqa: E402
@@ -231,34 +232,34 @@ class FlowTest(unittest.TestCase):
         while app.busy:
             time.sleep(0.05)
 
-    def test_welcome_unlocks_in_the_page(self):
+    def test_welcome_unlocks_in_a_terminal_window(self):
         app = self.setup_app()
         self.assertEqual(app.setup_view()["step"], "choose")
         app.choose("vault")
         self.assertEqual((app.step, app.setup_view()["email"]), ("vault", "jane@test"))
-        app.unlock("wrong")
-        self.wait(app)
-        self.assertIn("Invalid master password", app.error)
-        app.unlock("master")
-        self.wait(app)
+        with mock.patch.object(unlock, "open_helper_window") as window:
+            app.request_unlock()
+        token = window.call_args.args[2]
+        self.assertTrue(app.setup_view()["unlockPending"])
+        app.receive_session(token, "")
+        self.assertEqual(app.unlock_error, "unlock cancelled or failed")
+        with self.assertRaises(PermissionError):
+            app.receive_session(token, "fake-session")
+        with mock.patch.object(unlock, "open_helper_window") as window:
+            app.request_unlock()
+        app.receive_session(window.call_args.args[2], "fake-session")
         self.assertEqual(app.step, "ready")
         self.assertTrue(app.session.unlocked)
-        self.assertEqual(app.session.bw.session, "fake-session")
 
-    def test_welcome_logs_in_with_a_two_step_code(self):
-        os.environ["FAKE_LOGGED_OUT"] = os.environ["FAKE_TWO_STEP"] = "1"
+    def test_welcome_sets_the_server_before_login(self):
+        os.environ["FAKE_LOGGED_OUT"] = "1"
         self.addCleanup(os.environ.pop, "FAKE_LOGGED_OUT", None)
-        self.addCleanup(os.environ.pop, "FAKE_TWO_STEP", None)
         app = self.setup_app()
         app.choose("vault")
+        self.assertEqual(app.setup_view()["email"], "")
+        with self.assertRaises(SessionError):
+            app.set_server("own", "vault.example.com")
         app.set_server("eu", "")
-        app.log_in("jane@test", "master", "", "")
-        self.wait(app)
-        self.assertTrue(app.need_code)
-        os.environ.pop("FAKE_LOGGED_OUT")
-        app.log_in("jane@test", "master", "0", "123456")
-        self.wait(app)
-        self.assertEqual(app.step, "ready")
 
     def test_welcome_demo(self):
         app = self.setup_app()
@@ -369,18 +370,6 @@ class BwCliTest(unittest.TestCase):
             self.assertIsNone(bwcli.resolve(None))
             self.assertEqual(bwcli.download(), str(cached))
             self.assertEqual(bwcli.resolve(None), str(cached))
-
-
-class UnlockTest(unittest.TestCase):
-    def test_choose_server(self):
-        cases = {("",): None, ("1",): None, ("2",): "https://vault.bitwarden.eu",
-                 ("3", "https://vault.example.com"): "https://vault.example.com", ("3", ""): None}
-        for answers, expected in cases.items():
-            bw = mock.Mock()
-            with mock.patch("sys.stdout", io.StringIO()):
-                unlock.choose_server(bw, mock.Mock(side_effect=list(answers)))
-            calls = [mock.call("config", "server", expected)] if expected else []
-            self.assertEqual(bw.run.call_args_list, calls, answers)
 
 
 class DataFolderTest(unittest.TestCase):

@@ -21,7 +21,7 @@ from bwdedupe.server import App, Places
 from bwdedupe.state import SessionError
 from bwdedupe.vault import BwError
 
-IDLE_SECONDS = 15 * 60
+IDLE_SECONDS = 3 * 60
 
 
 def main() -> int:
@@ -77,9 +77,9 @@ def main() -> int:
 
 
 def quit_when_idle(app: App) -> None:
-    """Without a console window, stop once the page has been closed for a while."""
+    """Without a console window, stop a few minutes after the page is closed (the page pings every 50 s)."""
     while True:
-        time.sleep(30)
+        time.sleep(20)
         running = app.session and app.session.progress.get("running")
         if not running and time.monotonic() - app.last_seen > IDLE_SECONDS:
             app.shutdown()

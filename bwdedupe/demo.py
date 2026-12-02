@@ -140,7 +140,7 @@ class DemoBw(Bw):
         self.vault = DemoVault(copy.deepcopy(ITEMS))
         self.syncs = 0
 
-    def run(self, *args: str, stdin: str | None = None, extra_env: dict[str, str] | None = None) -> str:
+    def run(self, *args: str, stdin: str | None = None) -> str:
         if args[0] == "status":
             return json.dumps({"status": "unlocked", "userId": "demo-user"})
         if args[0] == "sync":

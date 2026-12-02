@@ -14,27 +14,9 @@ from pathlib import Path
 from .vault import Bw, BwError
 
 
-SERVERS = {"1": None, "2": "https://vault.bitwarden.eu"}
-
-
-def choose_server(bw: Bw, ask=input) -> None:
-    """Before the first login, let the user pick the EU cloud or a self-hosted server instead of bitwarden.com."""
-    print("Where is your Bitwarden account?\n"
-          "  1  bitwarden.com\n"
-          "  2  bitwarden.eu\n"
-          "  3  another server (self-hosted)")
-    choice = ask("Your choice [1]: ").strip() or "1"
-    url = SERVERS.get(choice) if choice in SERVERS else ask("Server address, for example https://vault.example.com: ").strip()
-    if url:
-        bw.run("config", "server", url)
-
-
 def prompt_session(exe: str) -> str | None:
     """Run `bw login` or `bw unlock` in the current terminal and return the session key."""
-    bw = Bw(exe)
-    status = bw.status()
-    if status.get("status") == "unauthenticated" and not status.get("serverUrl"):
-        choose_server(bw)
+    status = Bw(exe).status()
     args = ["login", "--raw"] if status.get("status") == "unauthenticated" else ["unlock", "--raw"]
     # bw prompts on stderr, so only the session key is captured.
     proc = subprocess.run([exe, *args], stdout=subprocess.PIPE, text=True)
@@ -54,8 +36,8 @@ def attach_console() -> None:
 def run_helper(exe: str, callback: str, token: str) -> int:
     """Entry point of the terminal window opened by the tool."""
     attach_console()
-    print("Bitwarden duplicate merger: unlock your vault.\n"
-          "Your master password is read by the Bitwarden CLI only.\n")
+    print("Bitwarden duplicate merger: open your vault.\n"
+          "What you type here is read by the official Bitwarden CLI only. The tool gets the session key back.\n")
     try:
         key = prompt_session(exe)
     except BwError as err:

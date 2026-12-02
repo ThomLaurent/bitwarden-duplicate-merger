@@ -224,37 +224,21 @@ function renderSetup() {
   } else {
     const loggedIn = st.email;
     const server = (st.server || "https://vault.bitwarden.com").replace(/^https?:\/\//, "");
-    const form = h("form", { class: "form", onsubmit: (e) => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      const body = Object.fromEntries(f.entries());
-      e.target.querySelector("[name=password]").value = "";
-      setup(loggedIn ? "unlock" : "login", body);
-    } });
-    if (!loggedIn) {
-      form.append(h("div", { class: "srv" }, h("span", {}, "Server: ", h("b", {}, server)),
-        h("a", { class: "link", onclick: () => { ui.changeServer = !ui.changeServer; ui.setupKey = ""; render(); } }, ui.changeServer ? "Keep it" : "Change")));
-      if (ui.changeServer) form.append(renderServerChoice(busy));
-      form.append(h("label", {}, "Email", h("input", { name: "email", type: "email", required: true, autocomplete: "username", disabled: busy,
-        value: ui.email || "", oninput: (e) => { ui.email = e.target.value; } })));
-    }
-    form.append(h("label", {}, "Master password", h("input", { name: "password", type: "password", required: true,
-      autocomplete: "current-password", disabled: busy, autofocus: true })));
-    if (!loggedIn && st.needCode) {
-      form.append(h("label", {}, "Two-step login", h("select", { name: "method", disabled: busy },
-        h("option", { value: "0" }, "Authenticator app"), h("option", { value: "1" }, "Email"), h("option", { value: "3" }, "YubiKey"))),
-      h("label", {}, "Code", h("input", { name: "code", autocomplete: "one-time-code", disabled: busy })),
-      h("p", { class: "small" }, "With Email, leave the code empty and log in: Bitwarden sends the code, then type it here."));
-    }
-    form.append(h("div", { class: "mrow" }, back, h("button", { class: "abtn main", disabled: busy }, loggedIn ? "Unlock" : "Log in")));
+    const open = async () => { try { await api("/api/unlock", {}); } catch (err) { toast(err.message); } ui.setupKey = ""; load(); };
     card = [h("h1", {}, loggedIn ? "Unlock your vault" : "Log in to Bitwarden"),
       h("p", {}, loggedIn ? `Vault of ${st.email}.` : "Your account, through the official Bitwarden command-line tool."),
-      form,
-      h("p", { class: "small" }, "The master password goes from this page to bw on this computer, in memory only. "
-        + "This tool keeps only the session key bw returns, and forgets it when you quit."),
-      st.terminal ? h("p", { class: "small" }, "Another check from Bitwarden, such as a new device code? ",
-        h("a", { class: "link", onclick: async () => { try { await api("/api/unlock", {}); } catch (err) { toast(err.message); } load(); } },
-          st.unlockPending ? "Open the terminal window again" : "Do it in a terminal window")) : null];
+      loggedIn ? null : h("div", { class: "srv" }, h("span", {}, "Server: ", h("b", {}, server)),
+        h("a", { class: "link", onclick: () => { ui.changeServer = !ui.changeServer; ui.setupKey = ""; render(); } }, ui.changeServer ? "Keep it" : "Change")),
+      !loggedIn && ui.changeServer ? renderServerChoice(busy) : null,
+      h("p", {}, loggedIn
+        ? "A terminal window opens. Type your master password there."
+        : "A terminal window opens. Bitwarden asks for your email, master password and two-step code there."),
+      h("p", { class: "small" }, "Only the official Bitwarden CLI reads what you type in that window. "
+        + "This tool never sees your master password: it gets back a session key, kept in memory and forgotten when you quit."),
+      st.unlockPending ? h("p", { class: "note info" }, "Waiting for the terminal window...") : null,
+      h("div", { class: "mrow" }, back,
+        h("button", { class: "abtn main", disabled: busy, autofocus: true, onclick: open },
+          icon("lock"), st.unlockPending ? "Open the window again" : loggedIn ? "Unlock in a terminal" : "Log in in a terminal"))];
   }
   return h("div", { class: "welcome" }, h("div", { class: "wcard" }, card, status));
 }
@@ -1352,3 +1336,5 @@ if (fromHash) {
 }
 ui.token = fromHash || sessionStorage.getItem("bwdedupe-token") || "";
 load();
+// Keeps the tool running while the page is open; browsers still fire this about once a minute in a hidden tab.
+setInterval(() => api("/api/ping").catch(() => {}), 50000);

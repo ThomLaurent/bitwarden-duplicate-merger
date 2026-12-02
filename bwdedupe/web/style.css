@@ -330,11 +330,9 @@ code { font-family: var(--mono); font-size: 12px; }
 .choice .ico { width: 22px; height: 22px; color: var(--accent); }
 .choice b { font-size: 15px; }
 .choice span { color: var(--muted); font-size: 13px; }
-.form { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.form label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
-.form input, .form select, .servers input { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
-.form input:focus, .servers input:focus { outline: 0; border-color: var(--accent); }
-.form .abtn, .wcard .abtn { --keep: var(--accent); }
+.servers input { height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+.servers input:focus { outline: 0; border-color: var(--accent); }
+.wcard .abtn { --keep: var(--accent); }
 .srv { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
 .srv b { color: var(--fg); font-weight: 500; }
 .servers { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

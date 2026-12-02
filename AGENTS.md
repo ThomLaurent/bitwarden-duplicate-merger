@@ -19,8 +19,8 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 | `bwdedupe/rules.py` | Duplicate rule, default decisions, `build_payload` for `bw edit`, `describe_differences` for the report. |
 | `bwdedupe/state.py` | `Session`: work file, reconciliation with the vault, UI edits, apply runs. |
 | `bwdedupe/report.py` | Final HTML report of a run. |
-| `bwdedupe/server.py` | HTTP server on 127.0.0.1, token auth, JSON API used by the UI, start steps (demo or vault, bw download, server, login, unlock). |
-| `bwdedupe/unlock.py` | Fallback unlock in a terminal window that posts the session key back. |
+| `bwdedupe/server.py` | HTTP server on 127.0.0.1, token auth, JSON API used by the UI, start steps (demo or vault, bw download, server). |
+| `bwdedupe/unlock.py` | Login or unlock in a terminal window, where `bw` reads the master password, then posts the session key back. |
 | `bwdedupe/web/` | UI: vanilla JS (`app.js`), no build step, no external resource. |
 | `tests/` | `unittest` suite, `fake_bw.py` (stand-in CLI over a JSON file), `demo_vault.py` (writes the demo vault to a file). |
 | `docs/translations/` | Translated READMEs. |
@@ -38,7 +38,7 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 
 ## Invariants (do not break)
 
-1. No secret (master password, password, TOTP, field value, note content, passkey, session key) is written to disk, logged, printed, or put on a command line. The master password typed in the page goes to `bw` through `--passwordenv` only. The work file and reports hold ids, names, usernames, URIs, dates and decisions only. `/api/secret` is the only way the UI reads a secret, on explicit click. Attachments are never opened (`bw` would write them to disk).
+1. No secret (master password, password, TOTP, field value, note content, passkey, session key) is written to disk, logged, printed, or put on a command line. The master password is typed in a terminal window and read by `bw` only (`unlock.py`); the tool never receives it, only the session key. The work file and reports hold ids, names, usernames, URIs, dates and decisions only. `/api/secret` is the only way the UI reads a secret, on explicit click. Attachments are never opened (`bw` would write them to disk).
 2. Payloads go to `bw edit` as base64 on stdin. The session key goes to `bw` through the `BW_SESSION` environment variable.
 3. Before applying a group, compare each item's `revisionDate` with `group["revisions"]`. Any difference: skip the group, mark it `stale`.
 4. Edit the kept item first; delete (trash) the others only if the edit succeeded and kept passkeys survived.

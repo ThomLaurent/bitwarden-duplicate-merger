@@ -18,17 +18,17 @@ From source (Python 3.10 or later, no package to install):
 python bw_dedupe.py
 ```
 
-A page opens in your browser and guides each step; nothing is asked in the terminal.
+A page opens in your browser and guides each step. Only the master password is typed elsewhere, in a terminal window.
 
 1. **Demo data or your vault.** The page always asks first, unless the tool was started with `--demo`.
 2. **Bitwarden CLI.** When `bw` is not found, the page offers to download it (see [Bitwarden CLI](#bitwarden-cli)).
-3. **Log in or unlock.** Logged out: pick where your account is (bitwarden.com by default, bitwarden.eu, or your own server: the tool runs `bw config server`), then type your email and master password. When Bitwarden asks for a two-step login code, the page shows a method (authenticator app, email, YubiKey) and a code field; with email, log in once without a code so that Bitwarden sends it. Logged in but locked: the master password only.
+3. **Log in or unlock.** Logged out: pick where your account is in the page (bitwarden.com by default, bitwarden.eu, or your own server: the tool runs `bw config server`). Then **Log in in a terminal** (or **Unlock in a terminal** when logged in but locked) opens a terminal window running `bw login` or `bw unlock`. Bitwarden asks there for your email, master password, two-step login code and any new device check.
 
-The master password goes from the page to `bw login` or `bw unlock` through an environment variable of that one `bw` process (`--passwordenv`), never on a command line, in a file or in a log. The tool keeps only the session key.
+Only `bw` reads what you type in that window: the tool never receives the master password. The window sends the session key back to the tool, which keeps it in memory only, then closes.
 
-For a check the page cannot handle (a new device code, for example), **Do it in a terminal window** runs `bw` in a terminal window and sends the session key back to the tool. If `BW_SESSION` holds a valid session key, choosing your vault opens it directly.
+If `BW_SESSION` holds a valid session key, choosing your vault opens it directly.
 
-The Windows executable has no console window: quit from the page (power button), or close the page and the tool stops by itself after 15 minutes. On macOS and Linux, the terminal window that starts with the tool can also stop it with `Ctrl+C`.
+The Windows executable has no console window: quit from the page (power button), or close the page and the tool stops by itself about 3 minutes later (the open page pings it every 50 seconds). On macOS and Linux, the terminal window that starts with the tool can also stop it with `Ctrl+C`.
 
 - Run it again from the same folder to resume: decisions are stored in `bw-dedupe-session.json`, reports in `bw-dedupe-reports`. Both go to the current folder, except when the executable starts in your home folder (double-click on macOS and most Linux desktops): then they go next to the executable.
 - The vault is locked when you quit, unless `BW_SESSION` was already set or `--keep-unlocked` is passed.
@@ -132,7 +132,6 @@ Never suggested: items with several domains, organization items, items without a
 | Symptom | Fix |
 |---|---|
 | `Download failed` | No access to GitHub (proxy, firewall), or the file did not match its SHA-256. Install the [Bitwarden CLI](https://bitwarden.com/help/cli/) yourself, or pass `--bw <path>`. |
-| Login fails with a check the page does not offer | Use **Do it in a terminal window**, or run `bw login` yourself, then start the tool again. |
 | No terminal window opens | Run `bw unlock`, set `BW_SESSION` and start the tool again. |
 | The backup fails without a terminal | Start the tool from a terminal, or uncheck the backup. |
 | macOS: "cannot be opened" or "Apple could not verify" | The executable is not signed. System Settings, Privacy & Security, "Open Anyway". Or in a terminal: `xattr -d com.apple.quarantine bw-dedupe-macos-arm64`. |

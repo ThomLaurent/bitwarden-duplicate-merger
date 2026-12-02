@@ -30,7 +30,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 
 ## Garanties
 
-- **Ton mot de passe maître va directement à la CLI Bitwarden.** Tu le tapes dans la page locale ; l'outil le passe à `bw` par une variable d'environnement, ne l'enregistre jamais, et ne garde en mémoire que la clé de session renvoyée par `bw`.
+- **L'outil ne voit jamais ton mot de passe maître.** Tu le tapes dans une fenêtre de terminal où seule la CLI Bitwarden officielle le lit. L'outil récupère la clé de session renvoyée par `bw` et la garde en mémoire seulement.
 - **Aucun secret n'est écrit sur disque ni journalisé.** Mots de passe, clés TOTP, champs et notes sont comparés en mémoire. La page n'en affiche un que si tu cliques sur « show ».
 - **Rien ne change sans ta validation**, et seuls les groupes validés sont appliqués.
 - **Pas de plan périmé.** Juste avant chaque groupe, l'outil vérifie auprès de Bitwarden qu'aucun élément n'a changé depuis ta revue. Sinon le groupe est sauté et signalé.
@@ -48,9 +48,9 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 2. Range-le dans un dossier à lui, par exemple un nouveau dossier `bw-dedupe` dans Documents. Tes décisions et rapports sont enregistrés à côté.
 3. Double-clique dessus. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires**, puis **Exécuter quand même** : le fichier n'est pas signé.
 4. Une page s'ouvre dans ton navigateur. Choisis **Try it on demo data** pour faire un tour sur un coffre fictif, ou **Use my Bitwarden vault**.
-5. La première fois, la page propose de télécharger l'outil en ligne de commande officiel de Bitwarden. Connecte-toi ensuite : serveur (bitwarden.com, bitwarden.eu ou le tien), e-mail, mot de passe maître, et code de connexion en deux étapes si tu en utilises un.
+5. La première fois, la page propose de télécharger l'outil en ligne de commande officiel de Bitwarden. Choisis ensuite ton serveur (bitwarden.com, bitwarden.eu ou le tien) et connecte-toi : une fenêtre de terminal s'ouvre, où Bitwarden demande ton e-mail, ton mot de passe maître et ton code de connexion en deux étapes.
 
-Aucune fenêtre ne reste ouverte à part la page : quitte avec le bouton marche/arrêt en haut à droite. L'outil s'arrête aussi tout seul 15 minutes après la fermeture de la page.
+Aucune fenêtre ne reste ouverte à part la page : quitte avec le bouton marche/arrêt en haut à droite. L'outil s'arrête aussi tout seul quelques minutes après la fermeture de la page.
 
 </details>
 

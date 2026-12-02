@@ -14,7 +14,6 @@ from urllib.parse import urlsplit
 from .psl import registrable_domain
 
 ITEM_TYPE_LOGIN = 1
-PASSWORD_ENV = "BW_DEDUPE_PASSWORD"
 # Keeps bw from flashing a console window when the tool runs without one (Windows).
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 URI_MATCH_DOMAIN = 0
@@ -155,24 +154,14 @@ class Bw:
             env["BW_SESSION"] = self.session
         return env
 
-    def run(self, *args: str, stdin: str | None = None, extra_env: dict[str, str] | None = None) -> str:
+    def run(self, *args: str, stdin: str | None = None) -> str:
         proc = subprocess.run([self.exe, "--nointeraction", *args], input=stdin, capture_output=True,
-                              text=True, encoding="utf-8", env={**self.env(), **(extra_env or {})},
+                              text=True, encoding="utf-8", env=self.env(),
                               creationflags=NO_WINDOW)
         if proc.returncode != 0:
             # Only the command verb and bw's own error are reported, never the payload.
             raise BwError(f"bw {' '.join(args[:3])}: {proc.stderr.strip()[:300] or 'failed'}")
         return proc.stdout
-
-    def log_in(self, email: str, password: str, method: str = "", code: str = "") -> str:
-        """`bw login`, the master password passed through the environment. Returns the session key."""
-        args = ["login", email, "--passwordenv", PASSWORD_ENV, "--raw"]
-        if method:
-            args += ["--method", method] + (["--code", code] if code else [])
-        return self.run(*args, extra_env={PASSWORD_ENV: password}).strip()
-
-    def unlock(self, password: str) -> str:
-        return self.run("unlock", "--passwordenv", PASSWORD_ENV, "--raw", extra_env={PASSWORD_ENV: password}).strip()
 
     def status(self) -> dict:
         return json.loads(self.run("status"))

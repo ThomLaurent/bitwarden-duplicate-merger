@@ -30,7 +30,7 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 
 ## Garantien
 
-- **Dein Master-Passwort geht direkt an die Bitwarden-CLI.** Du tippst es auf der lokalen Seite; das Tool übergibt es `bw` über eine Umgebungsvariable, speichert es nie und behält nur den Sitzungsschlüssel, den `bw` zurückgibt, im Speicher.
+- **Das Tool sieht dein Master-Passwort nie.** Du tippst es in ein Terminal-Fenster, in dem nur die offizielle Bitwarden-CLI es liest. Das Tool erhält den Sitzungsschlüssel, den `bw` zurückgibt, und behält ihn nur im Speicher.
 - **Keine Geheimnisse auf der Festplatte oder in Logs.** Passwörter, TOTP-Schlüssel, Felder und Notizen werden im Speicher verglichen. Die Seite zeigt einen Wert nur, wenn du auf "show" klickst.
 - **Nichts ändert sich ohne deine Bestätigung**, und nur bestätigte Gruppen werden angewendet.
 - **Kein veralteter Plan.** Direkt vor jeder Gruppe prüft das Tool bei Bitwarden, dass sich seit deiner Prüfung nichts geändert hat. Sonst wird die Gruppe übersprungen und gemeldet.
@@ -48,9 +48,9 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 2. Leg die Datei in einen eigenen Ordner, zum Beispiel einen neuen Ordner `bw-dedupe` unter Dokumente. Deine Entscheidungen und Berichte werden daneben gespeichert.
 3. Doppelklicke sie. Zeigt Windows „Der Computer wurde durch Windows geschützt“, klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**: Die Datei ist nicht signiert.
 4. Eine Seite öffnet sich in deinem Browser. Wähle **Try it on demo data**, um dich in einem erfundenen Tresor umzusehen, oder **Use my Bitwarden vault**.
-5. Beim ersten Mal bietet die Seite an, das offizielle Bitwarden-Kommandozeilentool herunterzuladen. Danach meldest du dich an: Server (bitwarden.com, bitwarden.eu oder dein eigener), E-Mail, Master-Passwort und, falls du sie nutzt, den Code der zweistufigen Anmeldung.
+5. Beim ersten Mal bietet die Seite an, das offizielle Bitwarden-Kommandozeilentool herunterzuladen. Danach wählst du deinen Server (bitwarden.com, bitwarden.eu oder dein eigener) und meldest dich an: Ein Terminal-Fenster öffnet sich, in dem Bitwarden nach E-Mail, Master-Passwort und dem Code der zweistufigen Anmeldung fragt.
 
-Außer der Seite bleibt kein Fenster offen: Beende das Tool mit dem Ein/Aus-Knopf oben rechts. Es beendet sich auch selbst 15 Minuten nachdem die Seite geschlossen wurde.
+Außer der Seite bleibt kein Fenster offen: Beende das Tool mit dem Ein/Aus-Knopf oben rechts. Es beendet sich auch selbst wenige Minuten nachdem die Seite geschlossen wurde.
 
 </details>
 
