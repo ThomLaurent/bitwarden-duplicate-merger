@@ -300,6 +300,9 @@ label.check { display: flex; gap: 8px; align-items: flex-start; color: var(--mut
 
 /* All logins and history */
 .page { flex: 1; overflow: auto; padding: 16px 24px 40px; }
+.reportview { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.reportbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+iframe.report { flex: 1; width: 100%; border: 0; background: var(--bg); }
 .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; position: sticky; top: -16px; background: var(--bg); padding: 8px 0; z-index: 1; }
 .toolbar .search { max-width: 360px; }
 .toolbar .filters { padding: 0; }

@@ -32,7 +32,7 @@ const pref = (k, v) => {
 };
 
 const ui = {
-  token: "", state: null, view: "review", filter: "review", query: "", selected: null,
+  token: "", state: null, view: "review", report: null, filter: "review", query: "", selected: null,
   drafts: {}, saveTimers: {}, history: {}, revealed: {}, show: { password: false, totp: false },
   mode: null, preview: null, scroll: 0, names: {}, themeAsk: false, sideClosed: pref("side") === "1", setupKey: "", changeServer: false,
   loginQuery: "", loginScope: "free", picked: new Set(), polling: null,
@@ -68,6 +68,8 @@ const P = {
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  back: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+  external: '<path d="M14 4.5h5.5V10"/><path d="M19.5 4.5 11 13"/><path d="M17.5 13.5v5a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5V8A1.5 1.5 0 0 1 6 6.5h5"/>',
 };
 const SVG = "http://www.w3.org/2000/svg";
 function icon(name, cls = "") {
@@ -189,7 +191,8 @@ function render() {
     return;
   }
   const keep = [".detail", ".side", ".page"].map((sel) => [sel, document.querySelector(sel)?.scrollTop || 0]);
-  const body = ui.view === "review" ? renderReview() : ui.view === "logins" ? renderLogins() : renderHistory();
+  const body = ui.view === "review" ? renderReview() : ui.view === "logins" ? renderLogins()
+    : ui.view === "report" ? renderReport() : renderHistory();
   app.replaceChildren(renderTop(), body);
   if (ui.themeAsk) app.append(renderThemeAsk());
   if (s.progress && (s.progress.running || s.progress.phase === "finished")) app.append(renderProgress());
@@ -263,7 +266,8 @@ function renderTop() {
   const validated = s.groups.filter((g) => g.status === "validated").length;
   const done = s.groups.filter((g) => g.status === "applied").length;
   const total = s.groups.length;
-  const tab = (id, label, n) => h("button", { class: ui.view === id ? "on" : "", onclick: () => { ui.view = id; render(); } },
+  const on = ui.view === "report" ? "history" : ui.view;
+  const tab = (id, label, n) => h("button", { class: on === id ? "on" : "", onclick: () => { ui.view = id; render(); } },
     label, h("b", {}, n));
   const dark = theme() === "dark";
   return h("header", { class: "top" },
@@ -1211,7 +1215,29 @@ function renderProgress() {
 }
 
 async function openReport(runId) {
-  try { await api("/api/report/open", { run: runId }); } catch (err) { toast(err.message); }
+  try {
+    ui.report = { run: runId, html: await api(`/api/report?run=${encodeURIComponent(runId)}`) };
+    ui.view = "report";
+    render();
+  } catch (err) { toast(err.message); }
+}
+
+async function reportAction(how) {
+  try { await api("/api/report/open", { run: ui.report.run, how }); } catch (err) { toast(err.message); }
+}
+
+function renderReport() {
+  const run = ui.state.runs.find((r) => r.id === ui.report?.run);
+  const tool = (name, label, onclick) => h("button", { class: "ibtn", title: label, "aria-label": label, onclick }, icon(name));
+  return h("main", { class: "reportview" },
+    h("div", { class: "reportbar" },
+      tool("back", "Back to History", () => { ui.view = "history"; ui.report = null; render(); }),
+      h("span", { class: "small" }, run ? `Run of ${date(run.started)}` : ""),
+      h("span", { class: "spacer" }),
+      tool("folder", "Show the file in its folder", () => reportAction("folder")),
+      tool("external", "Open in the browser, to print it or keep it in a tab", () => reportAction("browser"))),
+    // The report is a static page from the tool; the sandbox still keeps any script out.
+    h("iframe", { class: "report", sandbox: "", title: "Report", srcdoc: (ui.report?.html || "").replace("<html ", `<html data-theme="${theme()}" `) }));
 }
 
 function updateNotice() {

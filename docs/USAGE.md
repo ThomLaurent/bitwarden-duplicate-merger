@@ -87,7 +87,7 @@ An encrypted backup (`bw export --format encrypted_json`) is made first unless y
 
 ## Reports
 
-Each run writes `bw-dedupe-reports/bw-dedupe-report-<date>.html`, which opens without the tool. The **History** tab reopens them. A report shows:
+Each run writes `bw-dedupe-reports/bw-dedupe-report-<date>.html`, which opens without the tool. The tool shows the report in its window, and the **History** tab reopens them. Above the report, the folder button shows the file in its folder, and the other button opens it in the browser, to print it or keep it in a tab. A report shows:
 - what differs from the rule: groups you created, resolved or changed, with your decisions;
 - what was not applied (item changed in the vault, `bw` error);
 - the merges applied as suggested;

@@ -38,9 +38,11 @@ await page.click(".top .apply");
 await page.uncheck(".modal input[type=checkbox]");
 await page.click('.modal button:text-is("Apply")');
 await page.waitForSelector("text=Finished", { timeout: 20000 });
-const [report] = await Promise.all([page.context().waitForEvent("page"), page.click('button:has-text("Open the report")')]);
-await report.setViewportSize({ width: 1100, height: 900 });
-await report.waitForLoadState();
+await page.click('button:has-text("Open the report")');
+await page.waitForSelector("iframe.report");
+// The report file as users get it outside the tool, not framed in the window.
+const report = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, colorScheme: "light" });
+await report.setContent(await page.evaluate(() => ui.report.html));
 await report.screenshot({ path: `${out}/report.png` });
 await browser.close();
 })();

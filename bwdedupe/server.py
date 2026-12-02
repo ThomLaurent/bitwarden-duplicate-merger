@@ -320,7 +320,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                 return self.send_json({"count": s.rename(list(data["items"]))})
             elif path == "/api/report/open":
                 with s.lock:
-                    s.open_report(str(data["run"]))
+                    s.open_report(str(data["run"]), str(data.get("how", "browser")))
             elif path == "/api/refresh":
                 with s.lock:
                     s.ensure_idle()

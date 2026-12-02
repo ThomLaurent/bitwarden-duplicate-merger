@@ -124,6 +124,9 @@ class FlowTest(unittest.TestCase):
             s.open_report(run["id"])
         browser.assert_called_once_with(Path(run["report"]).resolve().as_uri())
         self.assertTrue(Path(run["report"]).is_file())
+        with mock.patch("subprocess.Popen") as popen:
+            s.open_report(run["id"], "folder")
+        self.assertIn(str(Path(run["report"]).resolve().parent), " ".join(popen.call_args.args[0]))
 
     def test_resume_flags_changed_items(self):
         s = self.session()

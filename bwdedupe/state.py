@@ -10,6 +10,8 @@ import copy
 import datetime as dt
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -447,17 +449,31 @@ class Session:
         result.update(outcome="applied")
         return result
 
-    def open_report(self, run_id: str) -> None:
-        """Open a run's report in the default browser, written again if it was deleted."""
+    def open_report(self, run_id: str, how: str = "browser") -> None:
+        """Open a run's report file in the browser or show it in its folder, written again if it was deleted."""
         run = self.run(run_id)
         path = Path(run.get("report") or self.reports_dir / f"bw-dedupe-report-{run_id}.html")
         if not path.is_file():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(report.render(run), encoding="utf-8")
-        webbrowser.open(path.resolve().as_uri())
+        path = path.resolve()
+        if how == "folder":
+            show_in_folder(path)
+        else:
+            webbrowser.open(path.as_uri())
 
     def run(self, run_id: str) -> dict:
         for r in self.data["runs"]:
             if r["id"] == run_id:
                 return r
         raise SessionError("unknown run")
+
+
+def show_in_folder(path: Path) -> None:
+    """Open the file manager on the file's folder, with the file selected where the system allows it."""
+    if sys.platform == "win32":
+        subprocess.Popen(["explorer", f"/select,{path}"])
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path.parent)])
