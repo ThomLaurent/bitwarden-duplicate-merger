@@ -35,7 +35,7 @@ const ui = {
   token: "", state: null, view: "review", report: null, filter: "review", query: "", selected: null,
   drafts: {}, saveTimers: {}, history: {}, revealed: {}, show: { password: false, totp: false },
   mode: null, preview: null, scroll: 0, names: {}, themeAsk: false, sideClosed: pref("side") === "1", setupKey: "", changeServer: false,
-  loginQuery: "", loginScope: "free", picked: new Set(), polling: null,
+  loginQuery: "", loginScope: "free", picked: new Set(), polling: null, bridge: null,
 };
 
 // Helpers
@@ -99,6 +99,11 @@ function h(tag, attrs = {}, ...children) {
 }
 
 async function api(path, body) {
+  if (ui.bridge) {
+    const res = await ui.bridge.call(body === undefined ? "GET" : "POST", path, body ?? null);
+    if (res.status !== 200) throw new Error(res.data?.error || `error ${res.status}`);
+    return res.data;
+  }
   const res = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     headers: { "X-Token": ui.token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
@@ -1356,12 +1361,19 @@ addEventListener("resize", () => { if (ui.state?.unlocked && ui.view === "review
 
 // Start
 
-const fromHash = new URLSearchParams(location.hash.slice(1)).get("t");
-if (fromHash) {
-  sessionStorage.setItem("bwdedupe-token", fromHash);
-  history.replaceState(null, "", location.pathname);
+if (document.documentElement.hasAttribute("data-window")) {
+  // In the tool's own window, the page calls the API through pywebview: no server, no token.
+  const start = () => { ui.bridge = window.pywebview.api; load(); };
+  if (window.pywebview?.api?.call) start();
+  else addEventListener("pywebviewready", start, { once: true });
+} else {
+  const fromHash = new URLSearchParams(location.hash.slice(1)).get("t");
+  if (fromHash) {
+    sessionStorage.setItem("bwdedupe-token", fromHash);
+    history.replaceState(null, "", location.pathname);
+  }
+  ui.token = fromHash || sessionStorage.getItem("bwdedupe-token") || "";
+  load();
+  // Keeps the tool running while the page is open; browsers still fire this about once a minute in a hidden tab.
+  setInterval(() => api("/api/ping").catch(() => {}), 50000);
 }
-ui.token = fromHash || sessionStorage.getItem("bwdedupe-token") || "";
-load();
-// Keeps the tool running while the page is open; browsers still fire this about once a minute in a hidden tab.
-setInterval(() => api("/api/ping").catch(() => {}), 50000);

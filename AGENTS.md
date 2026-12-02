@@ -11,8 +11,8 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 
 | Path | Role |
 |---|---|
-| `bw_dedupe.py` | Entry point: arguments, starts the server, opens the window or the browser, quits when idle in the browser without a console. |
-| `bwdedupe/window.py` | The page in a pywebview window (system web engine); the browser is the fallback. |
+| `bw_dedupe.py` | Entry point: arguments, opens the window, or starts the server and opens the browser, quits when idle in the browser without a console. |
+| `bwdedupe/window.py` | The page in a pywebview window (system web engine), calling `App.handle` through pywebview's bridge, without the server; the browser is the fallback. |
 | `bwdedupe/update.py` | Looks for a newer release of this tool at launch, to show a link. Downloads nothing. |
 | `bwdedupe/bwcli.py` | Finds `bw`, or downloads the official build from Bitwarden's GitHub releases (SHA-256 checked). |
 | `bwdedupe/demo.py` | Made-up vault and in-process `bw` stand-in for `--demo`, shared with the tests. |
@@ -21,8 +21,8 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 | `bwdedupe/rules.py` | Duplicate rule, default decisions, `build_payload` for `bw edit`, `describe_differences` for the report. |
 | `bwdedupe/state.py` | `Session`: work file, reconciliation with the vault, UI edits, apply runs. |
 | `bwdedupe/report.py` | Final HTML report of a run. |
-| `bwdedupe/server.py` | HTTP server on 127.0.0.1, token auth, JSON API used by the UI, start steps (demo or vault, bw download, server). |
-| `bwdedupe/unlock.py` | Login or unlock in a terminal window, where `bw` reads the master password, then posts the session key back. |
+| `bwdedupe/server.py` | JSON API used by the UI (`App.handle`), start steps (demo or vault, bw download, server), and the HTTP server on 127.0.0.1 with token auth for the browser. |
+| `bwdedupe/unlock.py` | Login or unlock in a terminal window, where `bw` reads the master password, then sends the session key back over `multiprocessing.connection` (named pipe or Unix socket, authenticated). |
 | `bwdedupe/web/` | UI: vanilla JS (`app.js`), no build step, no external resource. |
 | `tests/` | `unittest` suite, `fake_bw.py` (stand-in CLI over a JSON file), `demo_vault.py` (writes the demo vault to a file). |
 | `docs/translations/` | Translated READMEs. |
@@ -45,7 +45,7 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 2. Payloads go to `bw edit` as base64 on stdin. The session key goes to `bw` through the `BW_SESSION` environment variable.
 3. Before applying a group, compare each item's `revisionDate` with `group["revisions"]`. Any difference: skip the group, mark it `stale`.
 4. Edit the kept item first; delete (trash) the others only if the edit succeeded and kept passkeys survived.
-5. The server binds 127.0.0.1, checks the `Host` header and the `X-Token` header, and does not log requests.
+5. In the window, no server and no port: the page calls the API through pywebview's bridge, which exposes `Bridge.call` only. In the browser, the server binds 127.0.0.1, checks the `Host` header and the `X-Token` header, and does not log requests. The terminal window answers over a named pipe or Unix socket with an authentication key, never a port.
 6. Standard library only, Python 3.10+, with one exception: pywebview, optional, pinned with hashes in `packaging/requirements-<os>.txt` and bundled in the Windows and macOS executables. Without it the tool uses the browser. Do not add other dependencies: the tool must keep working years after download.
 7. UI code renders vault values with `textContent` (the `h()` helper), never `innerHTML`.
 8. No network access besides `bw`, except `bwcli.py`: it downloads `bw` from Bitwarden's GitHub releases only (asking first, then a monthly update) and checks the SHA-256 before saving it. And `update.py`: one request at launch to this repository's latest release, to show a link; it never downloads or runs anything.

@@ -22,7 +22,7 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 
 ## Ablauf
 
-1. **Tool starten.** Eine Seite öffnet sich im Browser: Probiere es mit Demodaten aus oder melde dich bei deinem Tresor an.
+1. **Tool starten.** Es öffnet sich in einem eigenen Fenster oder im Browser: Probiere es mit Demodaten aus oder melde dich bei deinem Tresor an.
 2. **Vorschläge prüfen.** Zugangsdaten mit gleicher Domain und gleichem Benutzernamen werden gruppiert. Gruppen, die die Regel nicht allein entscheiden kann (verschiedene Passwörter, Passkeys...), werden markiert.
 3. **Alles anpassen**: welche Einträge zusammengeführt werden (einen auf einen anderen ziehen, bei Bedarf mehrere pro Website), Name, Passwort, TOTP, Ordner, Notizen, benutzerdefinierte Felder, Anhänge, URIs, Einträge für den Papierkorb. Bei Bedarf manuell gruppieren (`ebay.de` und `ebay.com`).
 4. **Jederzeit unterbrechen und fortsetzen.** Entscheidungen werden in einer Datei gespeichert, auch über Neustarts hinweg.
@@ -35,7 +35,7 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 - **Nichts ändert sich ohne deine Bestätigung**, und nur bestätigte Gruppen werden angewendet.
 - **Kein veralteter Plan.** Direkt vor jeder Gruppe prüft das Tool bei Bitwarden, dass sich seit deiner Prüfung nichts geändert hat. Sonst wird die Gruppe übersprungen und gemeldet.
 - **Umkehrbar.** Duplikate landen im Bitwarden-Papierkorb (30 Tage), behaltene Einträge behalten ID, Anhänge und Passkeys, und vor dem Anwenden wird ein verschlüsseltes Backup erstellt.
-- **Nur lokal.** Die Seite läuft auf `127.0.0.1` mit einem Zufallstoken. Kein Netzwerkzugriff außer `bw` zu deinem Bitwarden-Server, dem unten beschriebenen Download von `bw` und einer Prüfung beim Start auf ein neueres Release dieses Tools (sie zeigt nur einen Link; nichts wird heruntergeladen).
+- **Nur lokal.** Im eigenen Fenster spricht die Seite direkt mit dem Tool, ohne offenen Port. Im Browser läuft sie auf `127.0.0.1` mit einem Zufallstoken. Kein Netzwerkzugriff außer `bw` zu deinem Bitwarden-Server, dem unten beschriebenen Download von `bw` und einer Prüfung beim Start auf ein neueres Release dieses Tools (sie zeigt nur einen Link; nichts wird heruntergeladen).
 - **Offizielle Bitwarden-CLI.** Ist `bw` nicht installiert, bietet das Tool an, es aus den Bitwarden-Releases auf GitHub herunterzuladen, und prüft die SHA-256-Prüfsumme. Diese Kopie hält es aktuell und prüft dafür einmal im Monat.
 - **Klein und lesbar.** Rund 3.500 Zeilen Python und JavaScript, nur Standardbibliothek. Die ausführbaren Dateien für Windows und macOS enthalten zusätzlich eine fest versionierte Bibliothek, pywebview, für ihr Fenster.
 

@@ -23,7 +23,7 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 
 ## How it works
 
-1. **Start the tool.** A page opens in your browser: try it on demo data, or log in to your vault.
+1. **Start the tool.** It opens in its own window, or in your browser: try it on demo data, or log in to your vault.
 2. **Review the suggestions.** Logins with the same domain and username are grouped. Groups the rule cannot decide alone (different passwords, passkeys...) are flagged for you.
 3. **Change anything**: which logins to merge (drag one onto another, several merges per site if needed), name, password, TOTP, folder, notes, custom fields, attachments, URIs, logins to trash. Group logins by hand when needed (`ebay.fr` and `ebay.com`).
 4. **Stop and resume any time.** Decisions are saved to a file, even across reboots.
@@ -38,7 +38,7 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 - **Nothing changes without your validation**, and only the groups you validated are applied.
 - **No stale plan.** Right before each group is applied, the tool checks with Bitwarden that none of its items changed since your review. Changed groups are skipped and reported.
 - **Reversible.** Duplicates go to the Bitwarden trash (30 days), kept items keep their ID, attachments and passkeys, and an encrypted backup is made before applying.
-- **Local only.** The page is served on `127.0.0.1` with a random token. No network access other than `bw` talking to your Bitwarden server, the download of `bw` below, and one check at launch for a newer release of this tool (it only shows a link; nothing is downloaded).
+- **Local only.** In its window, the page talks to the tool directly, with no open port. In the browser, it is served on `127.0.0.1` with a random token. No network access other than `bw` talking to your Bitwarden server, the download of `bw` below, and one check at launch for a newer release of this tool (it only shows a link; nothing is downloaded).
 - **Official Bitwarden CLI.** If `bw` is not installed, the tool offers to download it from Bitwarden's releases on GitHub and checks its SHA-256. It keeps that copy up to date, checking once a month.
 - **Small and readable.** About 3,500 lines of Python and JavaScript, standard library only. The Windows and macOS executables add one pinned library, pywebview, for their window.
 

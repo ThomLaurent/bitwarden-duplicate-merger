@@ -1,4 +1,7 @@
-"""Local web server for the UI. Bound to 127.0.0.1 and protected by a random token."""
+"""The UI backend: the JSON API, served to the window directly or to the browser by a local web server.
+
+The web server is bound to 127.0.0.1 and protected by a random token.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from multiprocessing.connection import AuthenticationError, Listener
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -25,6 +29,14 @@ WEB_DIR = Path(__file__).with_name("web")
 
 
 SERVERS = {"com": "https://vault.bitwarden.com", "eu": "https://vault.bitwarden.eu"}
+
+
+class NotFound(Exception):
+    pass
+
+
+class NoVault(Exception):
+    pass
 
 
 @dataclass
@@ -58,6 +70,8 @@ class App:
         self.update: dict | None = None
         self.on_quit: Callable[[], None] | None = None
         self.stopping = False
+        self.listener: Listener | None = None
+        self.listener_key = secrets.token_bytes(32)
 
     def serve(self, port: int) -> None:
         app = self
@@ -159,10 +173,34 @@ class App:
         self.unlock_token = secrets.token_urlsafe(24)
         self.unlock_error = ""
         try:
-            unlock.open_helper_window(self.exe, f"http://127.0.0.1:{self.port}/unlock-callback", self.unlock_token)
+            address = self.unlock_listener()
+            unlock.open_helper_window(self.exe, address, self.listener_key.hex(), self.unlock_token)
         except (BwError, OSError) as err:
             self.unlock_token = None
             self.unlock_error = f"could not open a terminal window ({err})."
+
+    def unlock_listener(self) -> str:
+        """Where the terminal window sends the session key back: a named pipe (Windows) or a Unix socket, never a port."""
+        with self.lock:
+            if self.listener is None:
+                self.listener = Listener(authkey=self.listener_key)
+                threading.Thread(target=self.wait_for_sessions, args=(self.listener,), daemon=True).start()
+            return self.listener.address
+
+    def wait_for_sessions(self, listener: Listener) -> None:
+        while True:
+            try:
+                conn = listener.accept()
+            except AuthenticationError:
+                continue
+            except OSError:
+                return
+            try:
+                with conn:
+                    message = json.loads(conn.recv_bytes(4096))
+                    self.receive_session(str(message.get("token", "")), str(message.get("session", "")))
+            except (OSError, EOFError, ValueError, AttributeError, PermissionError):
+                pass
 
     def receive_session(self, token: str, key: str) -> None:
         if not self.unlock_token or not hmac.compare_digest(token, self.unlock_token):
@@ -180,6 +218,81 @@ class App:
         finally:
             self.busy = ""
 
+    # The JSON API, served over HTTP to the browser or called directly by the window.
+
+    def handle(self, method: str, path: str, query: dict, data: dict) -> tuple[int, object]:
+        """Answer an API call: (HTTP status, JSON-able data or report HTML). /api/quit is answered, then acted on by the caller."""
+        try:
+            return 200, (self.get(path, query) if method == "GET" else self.post(path, data))
+        except NotFound:
+            return HTTPStatus.NOT_FOUND, {"error": "not found"}
+        except NoVault:
+            return HTTPStatus.CONFLICT, {"error": "no vault open yet"}
+        except (SessionError, BwError, KeyError, TypeError, ValueError) as err:
+            return HTTPStatus.BAD_REQUEST, {"error": str(err) or "invalid request"}
+
+    def get(self, path: str, query: dict):
+        s = self.session
+        if path == "/api/state":
+            data = s.state() if s else {"unlocked": False, "progress": {}}
+            if not data["unlocked"]:
+                data["setup"] = self.setup_view()
+            data["unlockPending"] = bool(self.unlock_token)
+            data["unlockError"] = self.unlock_error
+            data["demo"] = self.demo
+            data["update"] = self.update
+            return data
+        if path == "/api/ping":
+            return {"ok": True}
+        if not s:
+            raise NoVault
+        if path == "/api/secret":
+            index = int(query.get("index") or 0) if (query.get("index") or "0").isdigit() else -1
+            return {"value": s.secret(query.get("item", ""), query.get("kind", ""), index)}
+        if path == "/api/report":
+            with s.lock:
+                return report.render(s.run(query.get("run", "")))
+        raise NotFound
+
+    def post(self, path: str, data: dict):
+        s = self.session
+        if path == "/api/unlock":
+            self.request_unlock()
+        elif path == "/api/setup/choose":
+            self.choose(str(data.get("mode", "")))
+        elif path == "/api/setup/download":
+            self.download_bw()
+        elif path == "/api/setup/server":
+            self.set_server(str(data.get("choice", "")), str(data.get("url", "")))
+        elif path == "/api/quit":
+            pass
+        elif not s or not s.unlocked:
+            raise NoVault
+        elif path == "/api/group/update":
+            s.update_group(data["id"], data["decision"], data["status"])
+        elif path == "/api/group/reset":
+            s.reset_group(data["id"])
+        elif path == "/api/group/remove-item":
+            s.remove_item(data["id"], data["item"])
+        elif path == "/api/group/create":
+            return {"id": s.create_group(list(data["items"]))}
+        elif path == "/api/rename":
+            return {"count": s.rename(list(data["items"]))}
+        elif path == "/api/report/open":
+            with s.lock:
+                s.open_report(str(data["run"]), str(data.get("how", "browser")))
+        elif path == "/api/refresh":
+            with s.lock:
+                s.ensure_idle()
+                s.refresh_items()
+                s.reconcile()
+                s.save()
+        elif path == "/api/apply":
+            s.start_apply(list(data["groups"]), bool(data.get("backup", True)))
+        else:
+            raise NotFound
+        return {"ok": True}
+
     def shutdown(self) -> None:
         with self.lock:
             if self.stopping:
@@ -191,9 +304,12 @@ class App:
                 bw.lock()
             except BwError:
                 pass
+        if self.listener:
+            self.listener.close()
         if self.on_quit:
             self.on_quit()
-        threading.Thread(target=self.httpd.shutdown, daemon=True).start()
+        if self.httpd:
+            threading.Thread(target=self.httpd.shutdown, daemon=True).start()
 
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -246,94 +362,26 @@ class RequestHandler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if not url.path.startswith("/api/"):
             return self.static(url.path)
-        if not self.authorized():
-            return self.fail(HTTPStatus.UNAUTHORIZED, "unauthorized")
-        s = self.app.session
-        query = {k: v[0] for k, v in parse_qs(url.query).items()}
-        try:
-            if url.path == "/api/state":
-                data = s.state() if s else {"unlocked": False, "progress": {}}
-                if not data["unlocked"]:
-                    data["setup"] = self.app.setup_view()
-                data["unlockPending"] = bool(self.app.unlock_token)
-                data["unlockError"] = self.app.unlock_error
-                data["demo"] = self.app.demo
-                data["update"] = self.app.update
-                return self.send_json(data)
-            if url.path == "/api/ping":
-                return self.send_json({"ok": True})
-            if not s:
-                return self.fail(HTTPStatus.CONFLICT, "no vault open yet")
-            if url.path == "/api/secret":
-                index = int(query.get("index") or 0) if (query.get("index") or "0").isdigit() else -1
-                return self.send_json({"value": s.secret(query.get("item", ""), query.get("kind", ""), index)})
-            if url.path == "/api/report":
-                with s.lock:
-                    body = report.render(s.run(query.get("run", ""))).encode("utf-8")
-                return self.send(200, body, "text/html; charset=utf-8")
-        except SessionError as err:
-            return self.fail(HTTPStatus.BAD_REQUEST, str(err))
-        self.fail(HTTPStatus.NOT_FOUND, "not found")
+        self.answer("GET", url.path, {k: v[0] for k, v in parse_qs(url.query).items()}, {})
 
     def do_POST(self) -> None:
         if not self.host_ok():
             return self.fail(HTTPStatus.FORBIDDEN, "forbidden")
-        path = urlsplit(self.path).path
         try:
             data = self.body()
         except ValueError:
             return self.fail(HTTPStatus.BAD_REQUEST, "invalid request")
-        if path == "/unlock-callback":
-            try:
-                self.app.receive_session(str(data.get("token", "")), str(data.get("session", "")))
-            except PermissionError:
-                return self.fail(HTTPStatus.FORBIDDEN, "forbidden")
-            return self.send_json({"ok": True})
+        self.answer("POST", urlsplit(self.path).path, {}, data)
+
+    def answer(self, method: str, path: str, query: dict, data: dict) -> None:
         if not self.authorized():
             return self.fail(HTTPStatus.UNAUTHORIZED, "unauthorized")
-        s = self.app.session
-        app = self.app
-        try:
-            if path == "/api/unlock":
-                app.request_unlock()
-            elif path == "/api/setup/choose":
-                app.choose(str(data.get("mode", "")))
-            elif path == "/api/setup/download":
-                app.download_bw()
-            elif path == "/api/setup/server":
-                app.set_server(str(data.get("choice", "")), str(data.get("url", "")))
-            elif path == "/api/quit":
-                self.send_json({"ok": True})
-                app.shutdown()
-                return
-            elif not s or not s.unlocked:
-                return self.fail(HTTPStatus.CONFLICT, "no vault open yet")
-            elif path == "/api/group/update":
-                s.update_group(data["id"], data["decision"], data["status"])
-            elif path == "/api/group/reset":
-                s.reset_group(data["id"])
-            elif path == "/api/group/remove-item":
-                s.remove_item(data["id"], data["item"])
-            elif path == "/api/group/create":
-                return self.send_json({"id": s.create_group(list(data["items"]))})
-            elif path == "/api/rename":
-                return self.send_json({"count": s.rename(list(data["items"]))})
-            elif path == "/api/report/open":
-                with s.lock:
-                    s.open_report(str(data["run"]), str(data.get("how", "browser")))
-            elif path == "/api/refresh":
-                with s.lock:
-                    s.ensure_idle()
-                    s.refresh_items()
-                    s.reconcile()
-                    s.save()
-            elif path == "/api/apply":
-                s.start_apply(list(data["groups"]), bool(data.get("backup", True)))
-            else:
-                return self.fail(HTTPStatus.NOT_FOUND, "not found")
-        except (SessionError, BwError, KeyError, TypeError) as err:
-            return self.fail(HTTPStatus.BAD_REQUEST, str(err) or "invalid request")
-        self.send_json({"ok": True})
+        status, payload = self.app.handle(method, path, query, data)
+        if isinstance(payload, str):
+            return self.send(status, payload.encode("utf-8"), "text/html; charset=utf-8")
+        self.send_json(payload, status)
+        if path == "/api/quit" and status == 200:
+            self.app.shutdown()
 
     def static(self, path: str) -> None:
         name = "index.html" if path in ("/", "") else path.lstrip("/")

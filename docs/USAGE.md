@@ -20,13 +20,15 @@ python bw_dedupe.py
 
 The tool opens in its own window and guides each step. Only the master password is typed elsewhere, in a terminal window.
 
-The window uses the system web engine through pywebview, bundled in the Windows and macOS executables: Microsoft Edge WebView2 on Windows, WebKit on macOS. The tool uses your browser instead when pywebview is missing (Linux executable, run from source without it installed), when the web engine fails to start, or with `--browser`. From source, `pip install pywebview` gives the window (on Linux it also needs GTK or Qt, see the pywebview documentation).
+The window uses the system web engine through pywebview, bundled in the Windows and macOS executables: Microsoft Edge WebView2 on Windows, WebKit on macOS. The tool uses your browser instead when pywebview is missing (Linux executable, run from source without it installed), when the web engine fails to start, or with `--browser`.
+
+In its window, the page calls the tool directly through pywebview: no web server, no open port. In the browser, the tool runs a web server on `127.0.0.1`, protected by a random token in the link it opens. From source, `pip install pywebview` gives the window (on Linux it also needs GTK or Qt, see the pywebview documentation).
 
 1. **Demo data or your vault.** The page always asks first, unless the tool was started with `--demo`.
 2. **Bitwarden CLI.** When `bw` is not found, the page offers to download it (see [Bitwarden CLI](#bitwarden-cli)).
 3. **Log in or unlock.** Logged out: pick where your account is in the page (bitwarden.com by default, bitwarden.eu, or your own server: the tool runs `bw config server`). Then **Log in in a terminal** (or **Unlock in a terminal** when logged in but locked) opens a terminal window running `bw login` or `bw unlock`. Bitwarden asks there for your email, master password, two-step login code and any new device check.
 
-Only `bw` reads what you type in that window: the tool never receives the master password. The window sends the session key back to the tool, which keeps it in memory only, then closes.
+Only `bw` reads what you type in that window: the tool never receives the master password. The terminal window sends the session key back to the tool through a named pipe (Windows) or a Unix socket (macOS, Linux), never a network port, with a random key that both sides check. The tool keeps the session key in memory only. The terminal window then closes.
 
 If `BW_SESSION` holds a valid session key, choosing your vault opens it directly.
 
@@ -99,7 +101,7 @@ Each run writes `bw-dedupe-reports/bw-dedupe-report-<date>.html`, which opens wi
 |---|---|
 | `--workfile <path>` | Work file holding your decisions. Default: `bw-dedupe-session.json`. |
 | `--reports <path>` | Folder for reports and backups. Default: `bw-dedupe-reports`. |
-| `--port <n>` | Local port. Default: random. |
+| `--port <n>` | Local port in the browser. Default: random. |
 | `--no-browser` | Opens neither a window nor the browser; open the printed link yourself. |
 | `--browser` | Uses the browser even when a window is available. |
 | `--no-update-check` | Does not look for a newer release of this tool at launch. |

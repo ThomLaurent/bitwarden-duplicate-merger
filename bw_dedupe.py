@@ -3,7 +3,7 @@
 # requires-python = ">=3.10"
 # dependencies = []
 # ///
-"""Review and merge duplicate Bitwarden logins in a local web UI, through the official `bw` CLI."""
+"""Review and merge duplicate Bitwarden logins in a local UI, through the official `bw` CLI."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def main() -> int:
     parser.add_argument("--bw", help="path of the bw executable (default: found in PATH, or downloaded)")
     parser.add_argument("--demo", action="store_true",
                         help="try the tool on a made-up vault, without bw or a Bitwarden account")
-    parser.add_argument("--unlock-helper", nargs=2, metavar=("CALLBACK", "TOKEN"), help=argparse.SUPPRESS)
+    parser.add_argument("--unlock-helper", nargs=3, metavar=("ADDRESS", "KEY", "TOKEN"), help=argparse.SUPPRESS)
     parser.add_argument("--check-window", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
@@ -68,19 +68,19 @@ def main() -> int:
     except (BwError, SessionError) as err:
         print(err, file=sys.stderr)
         return 1
-    app.serve(args.port)
     if not args.no_update_check:
         threading.Thread(target=lambda: setattr(app, "update", update.newer_release()), daemon=True).start()
+    if not args.no_browser and not args.browser and window.available() and window.open_window(app):
+        app.shutdown()
+        return 0
+    app.serve(args.port)
     server = threading.Thread(target=app.httpd.serve_forever, daemon=True)
     server.start()
     print(f"Open {app.url}\nPress Ctrl+C or use Quit in the page to stop.", flush=True)
-    if not args.no_browser and not args.browser and window.open_window(app, app.url):
-        app.shutdown()
-    else:
-        if not args.no_browser:
-            webbrowser.open(app.url)
-        if sys.stdout is None:
-            threading.Thread(target=quit_when_idle, args=(app,), daemon=True).start()
+    if not args.no_browser:
+        webbrowser.open(app.url)
+    if sys.stdout is None:
+        threading.Thread(target=quit_when_idle, args=(app,), daemon=True).start()
     try:
         while server.is_alive():
             server.join(0.5)

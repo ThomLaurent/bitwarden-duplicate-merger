@@ -22,7 +22,7 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 
 ## Cómo funciona
 
-1. **Inicia la herramienta.** Se abre una página en tu navegador: pruébala con datos de demostración o inicia sesión en tu caja fuerte.
+1. **Inicia la herramienta.** Se abre en su propia ventana o en tu navegador: pruébala con datos de demostración o inicia sesión en tu caja fuerte.
 2. **Revisa las sugerencias.** Los inicios de sesión con el mismo dominio y usuario se agrupan. Los grupos que la regla no puede resolver sola (contraseñas distintas, passkeys...) se marcan para ti.
 3. **Cambia lo que quieras**: qué entradas fusionar (arrastra una sobre otra, varias fusiones por sitio si hace falta), nombre, contraseña, TOTP, carpeta, notas, campos personalizados, adjuntos, URIs, entradas a la papelera. Agrupa entradas a mano si hace falta (`ebay.es` y `ebay.com`).
 4. **Para y continúa cuando quieras.** Las decisiones se guardan en un archivo, incluso tras reiniciar.
@@ -35,7 +35,7 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 - **Nada cambia sin tu validación**, y solo se aplican los grupos validados.
 - **Ningún plan obsoleto.** Justo antes de cada grupo, la herramienta comprueba con Bitwarden que ningún elemento cambió desde tu revisión. Si cambió, el grupo se omite y se indica.
 - **Reversible.** Los duplicados van a la papelera de Bitwarden (30 días), los elementos conservados mantienen su ID, adjuntos y passkeys, y se hace una copia cifrada antes de aplicar.
-- **Solo local.** La página se sirve en `127.0.0.1` con un token aleatorio. Sin acceso a la red salvo `bw` hacia tu servidor de Bitwarden, la descarga de `bw` descrita abajo y una comprobación al arrancar de si hay una versión más reciente de esta herramienta (solo muestra un enlace; no se descarga nada).
+- **Solo local.** En su ventana, la página habla directamente con la herramienta, sin ningún puerto abierto. En el navegador, se sirve en `127.0.0.1` con un token aleatorio. Sin acceso a la red salvo `bw` hacia tu servidor de Bitwarden, la descarga de `bw` descrita abajo y una comprobación al arrancar de si hay una versión más reciente de esta herramienta (solo muestra un enlace; no se descarga nada).
 - **CLI oficial de Bitwarden.** Si `bw` no está instalado, la herramienta ofrece descargarlo desde las versiones de Bitwarden en GitHub y comprueba su SHA-256. Mantiene esa copia actualizada, comprobándolo una vez al mes.
 - **Pequeña y legible.** Unas 3.500 líneas de Python y JavaScript, solo biblioteca estándar. Los ejecutables de Windows y macOS añaden una biblioteca con versión fija, pywebview, para su ventana.
 

@@ -22,7 +22,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 
 ## Fonctionnement
 
-1. **Lance l'outil.** Une page s'ouvre dans ton navigateur : essaie sur des données de démo, ou connecte-toi à ton coffre.
+1. **Lance l'outil.** Il s'ouvre dans sa propre fenêtre, ou dans ton navigateur : essaie sur des données de démo, ou connecte-toi à ton coffre.
 2. **Relis les suggestions.** Les identifiants de même domaine et même nom d'utilisateur sont regroupés. Les groupes que la règle ne sait pas trancher (mots de passe différents, passkeys...) te sont signalés.
 3. **Modifie ce que tu veux** : quels identifiants fusionner (glisse-en un sur un autre, plusieurs fusions par site si besoin), nom, mot de passe, TOTP, dossier, notes, champs personnalisés, pièces jointes, URIs, identifiants à mettre à la corbeille. Regroupe des identifiants à la main si besoin (`ebay.fr` et `ebay.com`).
 4. **Arrête et reprends quand tu veux.** Les décisions sont enregistrées dans un fichier, même après un redémarrage.
@@ -35,7 +35,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 - **Rien ne change sans ta validation**, et seuls les groupes validés sont appliqués.
 - **Pas de plan périmé.** Juste avant chaque groupe, l'outil vérifie auprès de Bitwarden qu'aucun élément n'a changé depuis ta revue. Sinon le groupe est sauté et signalé.
 - **Réversible.** Les doublons vont dans la corbeille Bitwarden (30 jours), les éléments conservés gardent leur ID, pièces jointes et passkeys, et une sauvegarde chiffrée est faite avant d'appliquer.
-- **Local uniquement.** La page est servie sur `127.0.0.1` avec un jeton aléatoire. Aucun accès réseau hormis `bw` vers ton serveur Bitwarden, le téléchargement de `bw` ci-dessous, et une vérification au lancement d'une version plus récente de cet outil (elle affiche seulement un lien ; rien n'est téléchargé).
+- **Local uniquement.** Dans sa fenêtre, la page parle directement à l'outil, sans port ouvert. Dans le navigateur, elle est servie sur `127.0.0.1` avec un jeton aléatoire. Aucun accès réseau hormis `bw` vers ton serveur Bitwarden, le téléchargement de `bw` ci-dessous, et une vérification au lancement d'une version plus récente de cet outil (elle affiche seulement un lien ; rien n'est téléchargé).
 - **CLI Bitwarden officielle.** Si `bw` n'est pas installé, l'outil propose de le télécharger depuis les releases de Bitwarden sur GitHub et vérifie son SHA-256. Il tient cette copie à jour en vérifiant une fois par mois.
 - **Petit et lisible.** Environ 3 500 lignes de Python et JavaScript, bibliothèque standard uniquement. Les exécutables Windows et macOS ajoutent une bibliothèque à version figée, pywebview, pour leur fenêtre.
 

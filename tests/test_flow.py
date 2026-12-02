@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
@@ -16,6 +17,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from multiprocessing.connection import AuthenticationError, Client
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,7 +26,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import bw_dedupe  # noqa: E402
 import demo_vault  # noqa: E402
-from bwdedupe import bwcli, server, unlock, update  # noqa: E402
+from bwdedupe import bwcli, server, unlock, update, window  # noqa: E402
 from bwdedupe.demo import DemoBw  # noqa: E402
 from bwdedupe.state import SessionError  # noqa: E402
 from bwdedupe.psl import registrable_domain  # noqa: E402
@@ -227,9 +229,10 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(status("/api/state"), 401)
         self.assertEqual(status("/api/state", {"X-Token": app.token}), 200)
         self.assertEqual(status("/api/state", {"X-Token": app.token, "Host": f"evil.test:{app.port}"}), 403)
-        self.assertEqual(status("/unlock-callback", data=b'{"token":"guess","session":"x"}'), 403)
+        self.assertEqual(status("/unlock-callback", data=b'{"token":"guess","session":"x"}', headers={"X-Token": app.token}), 404)
         self.assertEqual(status("/../bwdedupe/state.py"), 404)
         app.httpd.shutdown()
+        app.httpd.server_close()
 
 
     def setup_app(self):
@@ -248,17 +251,41 @@ class FlowTest(unittest.TestCase):
         self.assertEqual((app.step, app.setup_view()["email"]), ("vault", "jane@test"))
         with mock.patch.object(unlock, "open_helper_window") as window:
             app.request_unlock()
-        token = window.call_args.args[2]
+        address, key, token = window.call_args.args[1:]
         self.assertTrue(app.setup_view()["unlockPending"])
         app.receive_session(token, "")
         self.assertEqual(app.unlock_error, "unlock cancelled or failed")
         with self.assertRaises(PermissionError):
             app.receive_session(token, "fake-session")
+
+        # The helper sends the session key back over the pipe or socket, and only with the right key.
         with mock.patch.object(unlock, "open_helper_window") as window:
             app.request_unlock()
-        app.receive_session(window.call_args.args[2], "fake-session")
+        self.assertEqual(window.call_args.args[1:3], (address, key))
+        token = window.call_args.args[3]
+        with self.assertRaises(AuthenticationError), Client(address, authkey=b"guess"):
+            pass
+        with mock.patch.object(unlock, "prompt_session", return_value="fake-session"), \
+                mock.patch("time.sleep"), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(unlock.run_helper(str(self.bw_exe), address, key, token), 0)
+        deadline = time.monotonic() + 5
+        while app.step != "ready" and time.monotonic() < deadline:
+            time.sleep(0.05)
         self.assertEqual(app.step, "ready")
         self.assertTrue(app.session.unlocked)
+        app.shutdown()
+
+    def test_window_bridge(self):
+        app = server.App(self.session(), str(self.bw_exe), lock_on_quit=False)
+        bridge = window.Bridge(app)
+        self.assertEqual([n for n in dir(bridge) if not n.startswith("_")], ["call"])
+        self.assertTrue(bridge.call("GET", "/api/state")["data"]["unlocked"])
+        self.assertEqual(bridge.call("GET", "/api/nope")["status"], 404)
+        self.assertEqual(bridge.call("POST", "/api/group/update", {})["status"], 400)
+        page = window.page()
+        self.assertIn("data-window", page)
+        self.assertNotIn('src="app.js"', page)
+        self.assertIn("function api(", page)
 
     def test_welcome_sets_the_server_before_login(self):
         os.environ["FAKE_LOGGED_OUT"] = "1"

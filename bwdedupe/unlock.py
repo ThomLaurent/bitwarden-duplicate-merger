@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.request
+from multiprocessing.connection import Client
 from pathlib import Path
 
 from .vault import Bw, BwError
@@ -33,36 +33,34 @@ def attach_console() -> None:
         sys.stdout = sys.stderr = open("CONOUT$", "w", encoding="utf-8")  # noqa: SIM115
 
 
-def run_helper(exe: str, callback: str, token: str) -> int:
+def run_helper(exe: str, address: str, key: str, token: str) -> int:
     """Entry point of the terminal window opened by the tool."""
     attach_console()
     print("Bitwarden duplicate merger: open your vault.\n"
           "What you type here is read by the official Bitwarden CLI only. The tool gets the session key back.\n")
     try:
-        key = prompt_session(exe)
+        session = prompt_session(exe)
     except BwError as err:
         print(err, file=sys.stderr)
-        key = None
-    body = json.dumps({"token": token, "session": key or ""}).encode("utf-8")
-    request = urllib.request.Request(callback, data=body, method="POST",
-                                     headers={"Content-Type": "application/json"})
+        session = None
     try:
-        urllib.request.urlopen(request, timeout=10).close()
-    except OSError as err:
+        with Client(address, authkey=bytes.fromhex(key)) as conn:
+            conn.send_bytes(json.dumps({"token": token, "session": session or ""}).encode("utf-8"))
+    except (OSError, ValueError) as err:
         print(f"Could not reach the tool: {err}", file=sys.stderr)
         time.sleep(10)
         return 1
-    print("Vault unlocked, back to the browser." if key else "Unlock cancelled or failed.")
+    print("Vault unlocked, back to the tool." if session else "Unlock cancelled or failed.")
     time.sleep(3)
-    return 0 if key else 1
+    return 0 if session else 1
 
 
-def open_helper_window(exe: str, callback: str, token: str) -> None:
+def open_helper_window(exe: str, address: str, key: str, token: str) -> None:
+    helper = ["--bw", exe, "--unlock-helper", address, key, token]
     if getattr(sys, "frozen", False):
-        cmd = [sys.executable, "--bw", exe, "--unlock-helper", callback, token]
+        cmd = [sys.executable, *helper]
     else:
-        script = Path(sys.argv[0]).resolve()
-        cmd = [sys.executable, str(script), "--bw", exe, "--unlock-helper", callback, token]
+        cmd = [sys.executable, str(Path(sys.argv[0]).resolve()), *helper]
     if sys.platform == "win32":
         subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_CONSOLE)
         return
