@@ -31,6 +31,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(-
 button, input, select, textarea { font: inherit; color: inherit; }
 .app { position: relative; height: 100%; display: flex; flex-direction: column; }
 .app.dragging-row, .app.dragging-row * { cursor: grabbing !important; user-select: none; }
+.app.scrolling-grid, .app.scrolling-grid * { user-select: none; }
 .ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .spacer { flex: 1; }
 .same { color: var(--faint); }
@@ -106,11 +107,9 @@ a.link:hover { text-decoration: underline; }
 .g.failed .k .ico { color: var(--trash); }
 .g.rule .k .ico, .g.manual .k .ico, .g.rename .k .ico { color: var(--accent); }
 .g.skipped .k .ico { color: var(--faint); }
-.g.validated, .g.applied { background: var(--keep-soft); }
 .g.validated .k, .g.validated .k .ico, .g.applied .k .ico { color: var(--keep); }
 .g.applied .d { color: var(--muted); }
-.g.sel { background: var(--accent-soft); }
-.g.sel.validated { background: var(--keep-soft); }
+.g.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .side.closed .search, .side.closed .filters, .side.closed .g .d, .side.closed .g .u { display: none; }
 .side.closed .shead { margin: 12px 0; justify-content: center; }
 .side.closed .g { grid-template-columns: 1fr; padding: 12px 0; justify-items: center; }
@@ -138,7 +137,7 @@ a.link:hover { text-decoration: underline; }
 
 /* Group table: a merged login is the parent of the logins it absorbs. Merges use the accent color. */
 .gridshell, .mhint { --keep: var(--accent); --keep-soft: var(--accent-soft); }
-.gridshell { position: relative; margin: 0 28px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+.gridshell { position: relative; margin: 0 28px; width: max-content; max-width: calc(100% - 56px); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
 .gridshell::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 64px; background: linear-gradient(to right, transparent, var(--panel)); pointer-events: none; opacity: 0; z-index: 5; }
 .gridshell.more::after { opacity: 1; }
 .gridwrap { background: var(--panel); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
@@ -251,10 +250,12 @@ a.link:hover { text-decoration: underline; }
 
 /* Logins sent to the trash */
 .r.trashed .nm { text-decoration: none; }
-.r.trashed > .c { background-image: linear-gradient(45deg, var(--hatch) 25%, transparent 25% 50%, var(--hatch) 50% 75%, transparent 75%); background-size: 12px 12px; }
+.r.trashed { --hatch-img: linear-gradient(45deg, var(--hatch) 25%, transparent 25% 50%, var(--hatch) 50% 75%, transparent 75%); }
+.r.trashed > .c { background-image: var(--hatch-img); background-size: 12px 12px; }
 .r.trashed > .c:not(.lead) > * { opacity: .55; }
 .r.trashed .lead > .grip { opacity: .6; }
-.r.trashed > .c.lead::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background-image: inherit; background-size: 12px 12px; background-position: inherit; }
+.r.trashed > .c.lead { background-image: none; }
+.r.trashed > .c.lead::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background-image: var(--hatch-img); background-size: 12px 12px; }
 .r.trashed .lead > .act-b.t { position: relative; z-index: 2; background: var(--panel); }
 .r.trashed .lead > .mpill { opacity: .5; }
 
@@ -319,6 +320,7 @@ code { font-family: var(--mono); font-size: 12px; }
   .body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .side { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .gridshell, .dhead { margin-inline: 16px; padding-inline: 0; }
+  .gridshell { max-width: calc(100% - 32px); }
   .foot { padding-inline: 16px; }
   .keys { display: none; }
 }

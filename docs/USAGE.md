@@ -64,13 +64,13 @@ The demo vault holds every case in [USE_CASES.md](USE_CASES.md). It also plays t
 
 <img src="screenshots/review-rule.png" alt="Review of a group the rule can merge: three Amazon logins merged into one" width="900">
 
-The list on the left holds the groups, with an icon for their state: merge suggested, needs your choice (the logins differ), left alone by the rule, validated, applied. Hover the icon for its meaning. The filters keep the groups to review, validated or applied. The button next to the search folds the list into a narrow column of icons.
+The list on the left holds the groups, with an icon for their state: merge suggested, needs your choice (the logins differ), left alone by the rule, validated, applied. Hover the icon for its meaning. The list shows all groups by default; the filters keep the groups to review, validated or applied. Groups keep their place when validated or applied, only stale and failed groups move to the top. The selected group is highlighted with a bar on its left. The button next to the search folds the list into a narrow column of icons.
 
 Each group lists its logins in a table, newest first. Logins outside any merge are left untouched: validating a group where nothing is chosen changes nothing, and the rule no longer suggests these logins.
 
 - **Merge** (the arrows button) on a login: check the other logins or merges to add, then click **Done**, press `Enter`, or click outside the table. You can also drag a whole row onto another login or merge; the result shows before you drop it, and dropping a merged login outside the table takes it out. A short horizontal drag scrolls the table instead. A group can hold several merges, for example two separate accounts on the same site.
 - A merge is shown as one line, the merged login, with the logins it absorbs below it. Its name is the name of its first login; edit it in place. **✕** on an absorbed login takes it out of the merge.
-- Where the absorbed logins differ, click the value to keep: a check marks it, and values not kept are dimmed. Username, password, TOTP key, folder and attachments come from one login; web addresses, notes and custom fields can be kept from several. Unchecking a folder or TOTP key keeps none.
+- Where the absorbed logins differ, click the value to keep: a check marks it, and values not kept are dimmed. Username, password, TOTP key, folder and attachments come from one login; web addresses, notes and custom fields can be kept from several. Web addresses offer a choice only when the logins are on different domains: the merged login gets one base domain URI per domain, so `www.` and `espace.` of the same site give the same result. Unchecking a folder or TOTP key keeps none.
 - Passwords and TOTP keys stay hidden. Click one, then **Show**, to show all of them in the group; click again to hide them. Their color tells which logins hold the same value. Notes and custom fields open in a small window when clicked. Attachments show their name and size only: opening them would make `bw` write the file to disk.
 - **Trash** on a login outside any merge sends it to the Bitwarden trash, for an account you no longer use.
 - A cut value shows in full when you hover it. Columns with no value in the group are hidden; wide tables scroll sideways with the first columns kept in place.
@@ -81,7 +81,7 @@ The tool edits one login per merge and sends the others to the trash. It edits t
 
 Other actions:
 - **All logins** tab: select logins to group them by hand (for example `amazon.fr` and `amazon.com`), or rename them after their domain.
-- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next one, `/` search, `Ctrl+Z` undo, `Enter` or `Esc` to end a merge, `Esc` to close a note.
+- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next group to review, `/` search, `Ctrl+Z` undo, `Enter` or `Esc` to end a merge, `Esc` to close a note.
 
 ## Apply
 

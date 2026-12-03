@@ -1,9 +1,10 @@
 // UI of the duplicate merger. Every vault value is rendered with textContent, never as HTML.
 
 const OPEN = new Set(["todo", "validated", "stale", "failed"]);
+const OPEN_REVIEW = new Set(["todo", "stale", "failed"]);
 const FILTERS = [
   ["all", "All", null, () => true],
-  ["review", "To review", "pencil", (g) => ["todo", "stale", "failed"].includes(g.status)],
+  ["review", "To review", "pencil", (g) => OPEN_REVIEW.has(g.status)],
   ["validated", "Validated", "check", (g) => g.status === "validated"],
   ["applied", "Applied", "dcheck", (g) => g.status === "applied"],
 ];
@@ -32,7 +33,7 @@ const pref = (k, v) => {
 };
 
 const ui = {
-  token: "", state: null, view: "review", report: null, filter: "review", query: "", selected: null,
+  token: "", state: null, view: "review", report: null, filter: "all", query: "", selected: null,
   drafts: {}, saveTimers: {}, history: {}, revealed: {}, show: { password: false, totp: false },
   mode: null, preview: null, scroll: 0, names: {}, themeAsk: false, sideClosed: pref("side") === "1", setupKey: "", changeServer: false,
   loginQuery: "", loginScope: "free", picked: new Set(), polling: null, bridge: null,
@@ -155,7 +156,8 @@ async function load() {
 function groupsFiltered() {
   const test = FILTERS.find((f) => f[0] === ui.filter)[3];
   const q = ui.query.trim().toLowerCase();
-  const order = { stale: 0, failed: 1, todo: 2, validated: 3, applied: 4 };
+  // Groups keep their place when validated or applied; only problems move to the top.
+  const order = { stale: 0, failed: 1, todo: 2, validated: 2, applied: 2 };
   const undecided = (g) => (g.suggestion.merges.length ? 1 : 0);
   return ui.state.groups
     .filter(test)
@@ -540,8 +542,8 @@ function uriParts(uri) {
 
 const COLS = {
   name: { label: "Login", min: 140, max: 280 }, user: { label: "Username", min: 110, max: 280 },
-  uri: { label: "Web address", min: 170, max: 340 }, pw: { label: "Password", min: 210, max: 210 },
-  totp: { label: "TOTP", min: 170, max: 170 }, folder: { label: "Folder", min: 80, max: 190 },
+  uri: { label: "Web address", min: 170, max: 340 }, pw: { label: "Password", min: 110, max: 280 },
+  totp: { label: "TOTP", min: 110, max: 280 }, folder: { label: "Folder", min: 80, max: 190 },
   notes: { label: "Notes", min: 100, max: 170 }, fields: { label: "Fields", min: 80, max: 240 },
   atts: { label: "Attachments", min: 110, max: 240 },
 };
@@ -577,8 +579,9 @@ function renderGroup(g) {
   const folderSame = !differAll((i) => item(i).folder);
   const attKey = (a) => `${a.name}|${a.size}`;
   const colors = {
-    password: differAll((i) => g.passwordLabels[i]) ? palette(g.items.map((i) => g.passwordLabels[i])) : new Map(),
-    totp: differAll((i) => g.totpLabels[i]) ? palette(g.items.map((i) => g.totpLabels[i]).filter(Boolean)) : new Map(),
+    // Always colored, so equal secrets read as equal before they are shown.
+    password: palette(g.items.map((i) => g.passwordLabels[i])),
+    totp: palette(g.items.map((i) => g.totpLabels[i]).filter(Boolean)),
     notes: palette(g.items.map((i) => g.notesLabels[i]).filter(Boolean)),
     fields: palette(g.items.flatMap((i) => g.fieldLabels[i] || [])),
     atts: palette(items.flatMap((i) => i.attachmentFiles.map(attKey))),
@@ -1064,6 +1067,10 @@ function dragRows(g, d, grid, wrap) {
           row.classList.add("lifted");
           document.getElementById("app").classList.add("dragging-row");
         }
+        if (s.mode === "scroll") {
+          getSelection()?.removeAllRanges();
+          document.getElementById("app").classList.add("scrolling-grid");
+        }
       }
       if (s.mode === "scroll") wrap.scrollLeft = Math.round(s.sl - dx);
       if (s.mode !== "drag") return;
@@ -1083,6 +1090,7 @@ function dragRows(g, d, grid, wrap) {
     const up = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
+      document.getElementById("app").classList.remove("scrolling-grid");
       if (!s.mode) return;
       noClick = true;
       setTimeout(() => { noClick = false; }, 0);
@@ -1149,8 +1157,14 @@ async function save(g, status, quiet = false) {
 }
 
 async function validate(g, next) {
+  const before = groupsFiltered().map((x) => x.id);
   try { await save(g, "validated"); } catch { return; }
-  if (next) move(1, g.id);
+  if (!next) return;
+  // The next group still to review below this one, else the first one above it.
+  const after = [...before.slice(before.indexOf(g.id) + 1), ...before.slice(0, before.indexOf(g.id))];
+  const shown = new Set(groupsFiltered().map((x) => x.id));
+  const target = after.find((id) => shown.has(id) && OPEN_REVIEW.has(groupById(id).status)) || after.find((id) => shown.has(id));
+  if (target) { select(target); render(); }
 }
 
 function move(step, fromId = ui.selected) {
