@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -286,6 +288,23 @@ class FlowTest(unittest.TestCase):
         self.assertIn("data-window", page)
         self.assertNotIn('src="app.js"', page)
         self.assertIn("function api(", page)
+
+    def test_web_demo(self):
+        spec = importlib.util.spec_from_file_location("web_demo", ROOT / "tools" / "web-demo.py")
+        web_demo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(web_demo)
+        out = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, out, True)
+        web_demo.build(out)
+        self.assertIn('src="pyodide/pyodide.js"', (out / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("bwdedupe/server.py", json.loads((out / "bwdedupe.json").read_text(encoding="utf-8")))
+        # The page's start code, under CPython: threads run inline, the demo answers through the bridge.
+        boot = web_demo.BOOT.replace('"/app"', repr(str(ROOT))) + 'print(call("GET", "/api/state", ""))'
+        result = subprocess.run([sys.executable, "-c", boot], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        state = json.loads(result.stdout)
+        self.assertEqual(state["status"], 200)
+        self.assertTrue(state["data"]["demo"])
 
     def test_welcome_sets_the_server_before_login(self):
         os.environ["FAKE_LOGGED_OUT"] = "1"

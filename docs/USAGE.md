@@ -56,6 +56,8 @@ Once a month, the tool checks for a newer release and updates that copy the same
 
 `--demo`, or **Try it on demo data** on the first page, starts the tool on a made-up vault, without `bw` or a Bitwarden account: to see how it works, or to audit it. Merges change the demo vault in memory only, and the work file and reports go to a temporary folder.
 
+The same demo runs in a browser, nothing to install: https://thomlaurent.github.io/bitwarden-duplicate-merger/. It is the tool's own code, run by Pyodide (Python compiled to WebAssembly), built by `tools/web-demo.py` and published by the `pages` workflow when `main` changes. There, background steps run inline (no progress while applying), **Show the file in its folder** and **Quit** are hidden, and **Open in the browser** opens the report in a new tab.
+
 The demo vault holds every case in [USE_CASES.md](USE_CASES.md). It also plays two events: after the first sync, one Spotify item is changed as if on another device (the group turns stale at the next sync or apply), and `bw edit` always fails on the LinkedIn item (the group turns failed).
 
 ## Review

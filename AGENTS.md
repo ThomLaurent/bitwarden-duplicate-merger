@@ -28,9 +28,10 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 | `docs/translations/` | Translated READMEs. |
 | `tools/screenshots.cjs` | Regenerates `docs/screenshots/` with Playwright. |
 | `tools/use-cases.cjs` | Regenerates the screenshots of `docs/USE_CASES.md` from the demo. |
+| `tools/web-demo.py` | Builds the browser demo: the window's page plus the tool's code run by Pyodide, on the demo vault. `tools/web-demo-check.cjs` smoke-tests it. |
 | `packaging/bw-dedupe.spec` | PyInstaller spec for the standalone executables (an app bundle on macOS). |
 | `packaging/requirements-*.txt` | pywebview and its dependencies for the Windows and macOS builds, pinned with hashes (`uv pip compile --generate-hashes`). |
-| `.github/workflows/` | `tests.yml` (CI), `release.yml` (executables on `v*` tags, with build attestations). |
+| `.github/workflows/` | `tests.yml` (CI), `release.yml` (executables on `v*` tags, with build attestations), `pages.yml` (browser demo on GitHub Pages when `main` changes; Pyodide comes from npm, SHA-256 checked, and is served from the same site). |
 
 ## Data model
 
@@ -67,6 +68,8 @@ Release: set `__version__` in `bwdedupe/__init__.py`, then push the matching `v*
 Screenshots: a release refreshes `docs/screenshots/` and commits them to `main`. By hand: start the tool with `--demo --no-browser`, then `node tools/screenshots.cjs <printed url> docs/screenshots` (needs `playwright`). The demo badge is hidden in screenshots.
 
 Use cases (`docs/USE_CASES.md`): start the tool with `--demo --no-browser`, then `node tools/use-cases.cjs <printed url> <png dir>`, and convert the PNGs to WebP at 75% into `docs/use-cases/`.
+
+Browser demo: `python tools/web-demo.py site`, put Pyodide's `pyodide.js`, `pyodide.asm.js`, `pyodide.asm.wasm`, `python_stdlib.zip` and `pyodide-lock.json` in `site/pyodide/` (version in `pages.yml`), serve `site` and open it. Code the demo runs must not need threads (they run inline) nor `ssl`.
 
 Refresh the Public Suffix List: download https://publicsuffix.org/list/public_suffix_list.dat over `bwdedupe/public_suffix_list.dat`.
 

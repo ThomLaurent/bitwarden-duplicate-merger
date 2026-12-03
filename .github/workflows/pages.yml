@@ -1,0 +1,63 @@
+name: pages
+
+# Publishes the browser demo (tools/web-demo.py) to GitHub Pages: the tool's own code on the demo vault,
+# under Pyodide, nothing to install. Needs Settings > Pages > Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths: ["bwdedupe/**", "tools/web-demo*", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  PYODIDE_VERSION: 0.27.7
+  PYODIDE_SHA256: 89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - run: python tools/web-demo.py site
+      - name: Add Pyodide
+        run: |
+          curl -fsSL -o pyodide.tgz "https://registry.npmjs.org/pyodide/-/pyodide-$PYODIDE_VERSION.tgz"
+          echo "$PYODIDE_SHA256  pyodide.tgz" | sha256sum -c -
+          mkdir -p site/pyodide
+          tar -xzf pyodide.tgz -C site/pyodide --strip-components=1 \
+            package/pyodide.js package/pyodide.asm.js package/pyodide.asm.wasm \
+            package/python_stdlib.zip package/pyodide-lock.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Smoke test
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          (cd site && python -m http.server 8000 &)
+          sleep 1
+          node tools/web-demo-check.cjs http://127.0.0.1:8000/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -6,6 +6,7 @@
 
 [![tests](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml/badge.svg)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/ThomLaurent/bitwarden-duplicate-merger?label=download)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
+[![demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-orange)](https://thomlaurent.github.io/bitwarden-duplicate-merger/)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 [![license](https://img.shields.io/badge/license-Unlicense-blue)](../../LICENSE)
@@ -97,7 +98,7 @@ python bw_dedupe.py
 
 </details>
 
-**先试用**一个虚构的密码库，无需 Bitwarden CLI 或账号：在第一个页面选择 **Try it on demo data**，或者加上 `--demo` 启动（例如 `python bw_dedupe.py --demo`）。不会向任何密码库写入内容。
+**先试用**一个虚构的密码库，无需 Bitwarden CLI 或账号：[在线演示](https://thomlaurent.github.io/bitwarden-duplicate-merger/)，无需安装，直接在浏览器中运行。或者在第一个页面选择 **Try it on demo data**，或者加上 `--demo` 启动（例如 `python bw_dedupe.py --demo`）。不会向任何密码库写入内容。
 
 可执行文件自带 Python，因此无论你安装的 Python 版本如何，只要 `bw` 的命令不变，就能继续使用。每个文件都由 GitHub Actions 从本仓库构建，可以这样验证：
 

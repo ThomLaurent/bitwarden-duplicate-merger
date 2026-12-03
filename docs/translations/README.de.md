@@ -6,6 +6,7 @@
 
 [![tests](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml/badge.svg)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/ThomLaurent/bitwarden-duplicate-merger?label=download)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
+[![demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-orange)](https://thomlaurent.github.io/bitwarden-duplicate-merger/)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
 [![license](https://img.shields.io/badge/license-Unlicense-blue)](../../LICENSE)
@@ -97,7 +98,7 @@ python bw_dedupe.py
 
 </details>
 
-**Erst ausprobieren** mit einem erfundenen Tresor, ohne Bitwarden-CLI oder Konto: Wähle **Try it on demo data** auf der ersten Seite, oder starte das Tool mit `--demo` (zum Beispiel `python bw_dedupe.py --demo`). Es wird nichts in einem Tresor gespeichert.
+**Erst ausprobieren** mit einem erfundenen Tresor, ohne Bitwarden-CLI oder Konto: [Online-Demo](https://thomlaurent.github.io/bitwarden-duplicate-merger/), ohne Installation, sie läuft in deinem Browser. Oder wähle **Try it on demo data** auf der ersten Seite, oder starte das Tool mit `--demo` (zum Beispiel `python bw_dedupe.py --demo`). Es wird nichts in einem Tresor gespeichert.
 
 Die ausführbaren Dateien bringen ihr eigenes Python mit und funktionieren daher unabhängig von deiner Python-Version, solange `bw` seine Befehle beibehält. Jede wird von GitHub Actions aus diesem Repository gebaut und lässt sich prüfen mit:
 

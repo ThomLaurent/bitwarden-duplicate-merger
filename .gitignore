@@ -2,3 +2,4 @@ bw-dedupe-session.json
 bw-dedupe-session.json.tmp
 bw-dedupe-reports/
 __pycache__/
+site/
