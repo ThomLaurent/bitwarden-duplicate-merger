@@ -19,8 +19,9 @@ const STATE_TIP = {
   stale: ["Changed in the vault", "A login changed since your review: check the group again."],
   failed: ["Failed", "Bitwarden refused a change: see the message in the group."],
 };
-const STATE_ICON = { conflict: "split", rule: "join", skipped: "skip", manual: "pencil", rename: "pencil",
-  validated: "check", applied: "dcheck", stale: "warn", failed: "warn" };
+// The list shows where a group stands; what the rule did shows in the group itself.
+const STATE_ICON = { validated: "check", applied: "dcheck", stale: "warn", failed: "warn" };
+const KIND_ICON = { conflict: "split", rule: "join", skipped: "skip", manual: "pencil", rename: "pencil" };
 const NOTES_SEPARATOR = "\n\n----\n\n";
 const FIELD_ICON = { 0: "text", 1: "lock", 2: "toggle", 3: "link" };
 
@@ -202,7 +203,8 @@ function render() {
     : ui.view === "report" ? renderReport() : renderHistory();
   app.replaceChildren(renderTop(), body);
   if (ui.themeAsk) app.append(renderThemeAsk());
-  if (s.progress && (s.progress.running || s.progress.phase === "finished")) app.append(renderProgress());
+  // The server keeps the last run's progress: once closed, its window stays closed.
+  if (s.progress && (s.progress.running || (s.progress.phase === "finished" && s.progress.started !== ui.closedRun))) app.append(renderProgress());
   for (const [sel, top] of keep) { const el = document.querySelector(sel); if (el) el.scrollTop = top; }
   afterRender.splice(0).forEach((fn) => fn());
 }
@@ -345,8 +347,9 @@ function renderSide(groups) {
     stip);
   side.addEventListener("mouseover", (e) => {
     const t = e.target.closest(ui.sideClosed ? ".g" : ".g .k");
-    if (!t) { stip.hidden = true; return; }
-    const row = t.closest(".g"), g = groupById(row.dataset.id), [title, text] = STATE_TIP[groupState(g)];
+    if (!t || (!ui.sideClosed && t.classList.contains("plain"))) { stip.hidden = true; return; }
+    const row = t.closest(".g"), g = groupById(row.dataset.id), st = groupState(g);
+    const [title, text] = STATE_ICON[st] ? STATE_TIP[st] : ["To review", ""];
     if (ui.sideClosed) stip.replaceChildren(h("b", {}, groupName(g)), h("span", {}, `${row.querySelector(".u").textContent} · ${title}`));
     else stip.replaceChildren(h("b", {}, title), h("span", {}, text));
     const sr = side.getBoundingClientRect(), gr = row.getBoundingClientRect();
@@ -368,7 +371,7 @@ function renderRows(groups) {
       onclick: () => { select(g.id); render(); },
     },
     h("span", { class: "d" }, groupName(g)),
-    h("span", { class: "k" }, icon(STATE_ICON[st]), g.items.length),
+    h("span", { class: `k${STATE_ICON[st] ? "" : " plain"}` }, STATE_ICON[st] ? icon(STATE_ICON[st]) : null, g.items.length),
     h("span", { class: "u" }, users.join(", ") || "(no username)"));
   });
 }
@@ -591,7 +594,8 @@ function renderGroup(g) {
   const dh = h("div", { class: "dhead" }, h("h2", {}, groupName(g)));
   if (g.reason) dh.append(h("span", { class: `kind ${g.kind}` }, icon(g.kind === "conflict" ? "split" : "skip"), g.reason));
   if (g.kind === "manual" || g.kind === "rename") dh.append(h("span", { class: "kind mine" }, icon("pencil"), STATE_TIP[g.kind][0]));
-  if (["stale", "failed", "applied"].includes(g.status)) dh.append(h("span", { class: `kind ${g.status}` }, icon(STATE_ICON[g.status]), STATE_TIP[g.status][0]));
+  if (g.kind === "rule") dh.append(h("span", { class: "kind rule", title: STATE_TIP.rule[1] }, icon(KIND_ICON.rule), STATE_TIP.rule[0]));
+  if (["stale", "failed", "validated", "applied"].includes(g.status)) dh.append(h("span", { class: `kind ${g.status}` }, icon(STATE_ICON[g.status]), STATE_TIP[g.status][0]));
   if (mode) {
     const am = mergeByUid(d, mode.anchor);
     dh.append(h("span", { class: "mhint" }, icon("join"),
@@ -623,8 +627,9 @@ function renderGroup(g) {
     const shown = ui.show[kind];
     const value = ui.revealed[`${id}:${kind}`];
     const color = colors[kind].get(g[`${kind}Labels`][id]);
+    const masked = "•".repeat(g[`${kind}Lengths`]?.[id] || 8);
     const v = h("span", { class: "pwv", title: shown ? `Hide the ${kind === "totp" ? "TOTP keys" : "passwords"}` : `Show the ${kind === "totp" ? "TOTP keys" : "passwords"}` },
-      shown && value !== undefined ? value : "••••••••");
+      shown && value !== undefined ? value : masked);
     if (color) v.style.setProperty("--sc", color);
     v.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -637,7 +642,7 @@ function renderGroup(g) {
       if (!v.classList.contains("arm")) return;
       v.classList.remove("arm");
       v.style.width = "";
-      v.textContent = "••••••••";
+      v.textContent = masked;
     });
     return h("span", { class: `chip${shown ? " open" : ""}${color ? " tinted" : ""}` }, v);
   }
@@ -655,9 +660,16 @@ function renderGroup(g) {
   const folderNode = (f) => h("span", { class: `tagf${folderSame ? " same" : ""}` }, icon("folder"), f);
   const swatch = (c) => { const i = h("i", { class: "sw" }); if (c) i.style.background = c; else i.hidden = true; return i; };
   function previewButton(key, ic, label, color, open, title) {
-    const b = h("button", { class: `att${ui.preview?.key === key ? " on" : ""}`, title, "data-pk": key },
+    const b = h("button", { class: "att", title, "data-pk": key },
       swatch(color), icon(ic), label ? h("small", {}, label) : null);
-    b.addEventListener("click", (e) => { e.stopPropagation(); ui.preview = ui.preview?.key === key ? null : { key, ...open }; render(); if (ui.preview) loadPreview(); });
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      // The same value can show on the merged login and on the login it comes from: remember which row was clicked.
+      const r = b.closest(".r"), at = r.classList.contains("head") ? `m:${r.closest(".merge").dataset.mid}` : `r:${r.dataset.id}`;
+      ui.preview = ui.preview?.key === key && ui.preview.at === at ? null : { key, at, ...open };
+      render();
+      if (ui.preview) loadPreview();
+    });
     return b;
   }
   function notesButton(ids, owner) {
@@ -915,13 +927,25 @@ function placePreview() {
   const pv = document.querySelector(".pv");
   if (!pv) return;
   const det = document.querySelector(".detail");
-  const a = det.querySelector(`[data-pk="${CSS.escape(pv.dataset.for)}"]`);
+  const at = ui.preview?.at || "";
+  const row = at.startsWith("m:") ? det.querySelector(`.merge[data-mid="${CSS.escape(at.slice(2))}"] > .r.head`)
+    : det.querySelector(`.r[data-id="${CSS.escape(at.slice(2))}"]`);
+  const a = row?.querySelector(`[data-pk="${CSS.escape(pv.dataset.for)}"]`);
   if (!a) { ui.preview = null; pv.remove(); return; }
-  const dr = det.getBoundingClientRect(), ar = a.getBoundingClientRect(), rr = a.closest(".r").getBoundingClientRect();
+  a.classList.add("on");
+  // Beside the column, so the same column on the other rows stays clickable for a comparison.
+  const dr = det.getBoundingClientRect(), cr = a.closest(".c").getBoundingClientRect(), rr = row.getBoundingClientRect();
   const W = pv.offsetWidth, H = pv.offsetHeight;
-  pv.style.left = `${Math.max(16, Math.min(ar.right - dr.left - W, det.clientWidth - W - 16))}px`;
-  const below = rr.bottom - dr.top + det.scrollTop + 6;
-  pv.style.top = `${below + H < det.scrollHeight - 80 || rr.top - dr.top < H + 12 ? below : rr.top - dr.top + det.scrollTop - H - 6}px`;
+  const right = cr.right - dr.left + 8, left = cr.left - dr.left - W - 8;
+  const x = right + W <= det.clientWidth - 16 ? right : left >= 16 ? left : null;
+  if (x !== null) {
+    pv.style.left = `${x}px`;
+    pv.style.top = `${Math.max(8, Math.min(rr.top - dr.top + det.scrollTop, det.scrollHeight - H - 8))}px`;
+  } else {
+    pv.style.left = `${Math.max(16, Math.min(cr.right - dr.left - W, det.clientWidth - W - 16))}px`;
+    const below = rr.bottom - dr.top + det.scrollTop + 6;
+    pv.style.top = `${below + H < det.scrollHeight - 80 || rr.top - dr.top < H + 12 ? below : rr.top - dr.top + det.scrollTop - H - 6}px`;
+  }
 }
 
 // Full text over a cell whose content is cut, or over a multi-line value
@@ -1228,8 +1252,8 @@ function renderProgress() {
     h("div", { class: "small" }, `${p.done} / ${p.total} · ${p.phase}`),
     p.error ? h("div", { class: "note err" }, p.error) : null,
     finished ? h("div", { class: "mrow" },
-      h("button", { class: "abtn ghost", onclick: () => { ui.state.progress = {}; render(); } }, "Close"),
-      p.runId ? h("button", { class: "abtn main", onclick: () => { ui.state.progress = {}; render(); openReport(p.runId); } }, "Open the report") : null)
+      h("button", { class: "abtn ghost", onclick: () => { ui.closedRun = p.started; ui.state.progress = {}; render(); } }, "Close"),
+      p.runId ? h("button", { class: "abtn main", onclick: () => { ui.closedRun = p.started; ui.state.progress = {}; render(); openReport(p.runId); } }, "Open the report") : null)
       : h("p", { class: "small" }, "Keep this page and the tool open until the end.")));
 }
 
@@ -1348,8 +1372,14 @@ function renderHistory() {
 
 document.addEventListener("click", (e) => {
   if (ui.mode && !e.target.closest(".gridshell, .modal-bg")) { stopMode(); render(); }
-  else if (ui.preview && !e.target.closest(".pv, .att")) { ui.preview = null; render(); }
 });
+// Captured, so a click on a row that stops its event still closes the preview; the click itself goes on.
+document.addEventListener("click", (e) => {
+  if (!ui.preview || e.target.closest(".pv, .att")) return;
+  ui.preview = null;
+  document.querySelector(".pv")?.remove();
+  document.querySelectorAll(".att.on").forEach((b) => b.classList.remove("on"));
+}, true);
 
 document.addEventListener("keydown", (e) => {
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;

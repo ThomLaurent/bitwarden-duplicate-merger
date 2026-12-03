@@ -85,9 +85,13 @@ class FlowTest(unittest.TestCase):
                          ["https://amazon.fr", "androidapp://com.amazon.mShop.android.shopping"])
         self.assertEqual(groups["github.com"]["decision"]["merges"][0]["totpFrom"], "gh-1")
         self.assertEqual(groups["steampowered.com"]["decision"], {"merges": [], "trash": []})
-        labels = self.session().group_view(groups["steampowered.com"])["passwordLabels"]
+        session = self.session()
+        view = session.group_view(groups["steampowered.com"])
+        labels = view["passwordLabels"]
         self.assertEqual(labels["st-1"], labels["st-3"])
         self.assertNotEqual(labels["st-1"], labels["st-2"])
+        self.assertEqual(view["passwordLengths"]["st-1"], len(session.items["st-1"].password))
+        self.assertNotIn("passwordLengths", session.workfile.read_text(encoding="utf-8"))
 
     def test_apply_with_user_decisions(self):
         s = self.session()
