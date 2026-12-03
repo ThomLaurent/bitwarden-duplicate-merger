@@ -46,6 +46,8 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 
 ## Schnellstart
 
+**Erst ausprobieren** mit einem erfundenen Tresor, ohne Bitwarden-CLI oder Konto: [Online-Demo](https://thomlaurent.github.io/bitwarden-duplicate-merger/), ohne Installation, sie läuft in deinem Browser. Oder wähle **Try it on demo data** auf der ersten Seite, oder starte das Tool mit `--demo` (zum Beispiel `python bw_dedupe.py --demo`). Es wird nichts in einem Tresor gespeichert.
+
 <details open>
 <summary><b>Windows</b></summary>
 
@@ -101,8 +103,6 @@ python bw_dedupe.py
 ```
 
 </details>
-
-**Erst ausprobieren** mit einem erfundenen Tresor, ohne Bitwarden-CLI oder Konto: [Online-Demo](https://thomlaurent.github.io/bitwarden-duplicate-merger/), ohne Installation, sie läuft in deinem Browser. Oder wähle **Try it on demo data** auf der ersten Seite, oder starte das Tool mit `--demo` (zum Beispiel `python bw_dedupe.py --demo`). Es wird nichts in einem Tresor gespeichert.
 
 Die ausführbaren Dateien bringen ihr eigenes Python mit und funktionieren daher unabhängig von deiner Python-Version, solange `bw` seine Befehle beibehält. Jede wird von GitHub Actions aus diesem Repository gebaut und lässt sich prüfen mit:
 

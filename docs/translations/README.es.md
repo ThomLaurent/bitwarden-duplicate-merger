@@ -46,6 +46,8 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 
 ## Inicio rápido
 
+**Pruébala antes** con una caja fuerte ficticia, sin CLI de Bitwarden ni cuenta: [demo en línea](https://thomlaurent.github.io/bitwarden-duplicate-merger/), nada que instalar, funciona en tu navegador. O elige **Try it on demo data** en la primera página, o iníciala con `--demo` (por ejemplo `python bw_dedupe.py --demo`). No se guarda nada en ninguna caja fuerte.
+
 <details open>
 <summary><b>Windows</b></summary>
 
@@ -101,8 +103,6 @@ python bw_dedupe.py
 ```
 
 </details>
-
-**Pruébala antes** con una caja fuerte ficticia, sin CLI de Bitwarden ni cuenta: [demo en línea](https://thomlaurent.github.io/bitwarden-duplicate-merger/), nada que instalar, funciona en tu navegador. O elige **Try it on demo data** en la primera página, o iníciala con `--demo` (por ejemplo `python bw_dedupe.py --demo`). No se guarda nada en ninguna caja fuerte.
 
 Los ejecutables incluyen su propio Python: siguen funcionando con cualquier versión de Python que tengas, mientras `bw` mantenga sus comandos. Cada uno se compila con GitHub Actions desde este repositorio y se verifica con:
 

@@ -49,6 +49,8 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 
 ## Quick start
 
+**Try it first** on a made-up vault, without the Bitwarden CLI or an account: [online demo](https://thomlaurent.github.io/bitwarden-duplicate-merger/), nothing to install, it runs in your browser. Or choose **Try it on demo data** on the first page, or start the tool with `--demo` (for example `python bw_dedupe.py --demo`). Nothing is saved to any vault.
+
 <details open>
 <summary><b>Windows</b></summary>
 
@@ -104,8 +106,6 @@ python bw_dedupe.py
 ```
 
 </details>
-
-**Try it first** on a made-up vault, without the Bitwarden CLI or an account: [online demo](https://thomlaurent.github.io/bitwarden-duplicate-merger/), nothing to install, it runs in your browser. Or choose **Try it on demo data** on the first page, or start the tool with `--demo` (for example `python bw_dedupe.py --demo`). Nothing is saved to any vault.
 
 Executables bundle their own Python, so they keep working whatever Python you have, as long as `bw` keeps its commands. Each one is built by GitHub Actions from this repository and can be checked with:
 

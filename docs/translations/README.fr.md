@@ -46,6 +46,8 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 
 ## Démarrage rapide
 
+**Essaie d'abord** sur un coffre fictif, sans CLI Bitwarden ni compte : [démo en ligne](https://thomlaurent.github.io/bitwarden-duplicate-merger/), rien à installer, elle tourne dans ton navigateur. Ou choisis **Try it on demo data** sur la première page, ou lance l'outil avec `--demo` (par exemple `python bw_dedupe.py --demo`). Rien n'est enregistré dans aucun coffre.
+
 <details open>
 <summary><b>Windows</b></summary>
 
@@ -101,8 +103,6 @@ python bw_dedupe.py
 ```
 
 </details>
-
-**Essaie d'abord** sur un coffre fictif, sans CLI Bitwarden ni compte : [démo en ligne](https://thomlaurent.github.io/bitwarden-duplicate-merger/), rien à installer, elle tourne dans ton navigateur. Ou choisis **Try it on demo data** sur la première page, ou lance l'outil avec `--demo` (par exemple `python bw_dedupe.py --demo`). Rien n'est enregistré dans aucun coffre.
 
 Les exécutables embarquent leur propre Python : ils continuent de fonctionner quel que soit ton Python, tant que `bw` garde ses commandes. Chacun est construit par GitHub Actions depuis ce dépôt et se vérifie avec :
 
