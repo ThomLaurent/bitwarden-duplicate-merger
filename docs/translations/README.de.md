@@ -4,6 +4,10 @@
 
 **Findet und führt doppelte Zugangsdaten in deinem Bitwarden-Tresor zusammen, mit einer Prüfansicht vor jeder Änderung.**
 
+### [▶ Online-Demo ausprobieren](https://thomlaurent.github.io/bitwarden-duplicate-merger/) · [Herunterladen](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
+
+<sub>Erfundener Tresor, im Browser, ohne Installation.</sub>
+
 [![tests](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml/badge.svg)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/ThomLaurent/bitwarden-duplicate-merger?label=download)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
 [![demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-orange)](https://thomlaurent.github.io/bitwarden-duplicate-merger/)
@@ -13,7 +17,7 @@
 
 [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · Deutsch · [简体中文](README.zh-CN.md)
 
-<img src="../screenshots/review-conflict.png" alt="Prüfansicht: drei Steam-Zugangsdaten mit zwei verschiedenen Passwörtern" width="900">
+<a href="https://thomlaurent.github.io/bitwarden-duplicate-merger/"><img src="../screenshots/review-conflict.png" alt="Prüfansicht: drei Steam-Zugangsdaten mit zwei verschiedenen Passwörtern" width="900"></a>
 
 </div>
 

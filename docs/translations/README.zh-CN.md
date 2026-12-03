@@ -4,6 +4,10 @@
 
 **查找并合并 Bitwarden 密码库中的重复登录项，任何修改前都有审核界面。**
 
+### [▶ 试用在线演示](https://thomlaurent.github.io/bitwarden-duplicate-merger/) · [下载](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
+
+<sub>虚构的密码库，在浏览器中运行，无需安装。</sub>
+
 [![tests](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml/badge.svg)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/ThomLaurent/bitwarden-duplicate-merger?label=download)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
 [![demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-orange)](https://thomlaurent.github.io/bitwarden-duplicate-merger/)
@@ -13,7 +17,7 @@
 
 [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Deutsch](README.de.md) · 简体中文
 
-<img src="../screenshots/review-conflict.png" alt="审核界面：三个 Steam 登录项，包含两个不同的密码" width="900">
+<a href="https://thomlaurent.github.io/bitwarden-duplicate-merger/"><img src="../screenshots/review-conflict.png" alt="审核界面：三个 Steam 登录项，包含两个不同的密码" width="900"></a>
 
 </div>
 

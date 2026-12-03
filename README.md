@@ -4,6 +4,10 @@
 
 **Find and merge duplicate logins in your Bitwarden vault, with a review screen before anything changes.**
 
+### [▶ Try the online demo](https://thomlaurent.github.io/bitwarden-duplicate-merger/) · [Download](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
+
+<sub>Made-up vault, runs in your browser, nothing to install.</sub>
+
 [![tests](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml/badge.svg)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/ThomLaurent/bitwarden-duplicate-merger?label=download)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
 [![demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-orange)](https://thomlaurent.github.io/bitwarden-duplicate-merger/)
@@ -14,7 +18,7 @@
 
 English · [Français](docs/translations/README.fr.md) · [Español](docs/translations/README.es.md) · [Deutsch](docs/translations/README.de.md) · [简体中文](docs/translations/README.zh-CN.md)
 
-<img src="docs/screenshots/review-conflict.png" alt="Review screen: three Steam logins with two different passwords, merged into one, where the user picks the password and folder to keep" width="900">
+<a href="https://thomlaurent.github.io/bitwarden-duplicate-merger/"><img src="docs/screenshots/review-conflict.png" alt="Review screen: three Steam logins with two different passwords, merged into one, where the user picks the password and folder to keep" width="900"></a>
 
 </div>
 

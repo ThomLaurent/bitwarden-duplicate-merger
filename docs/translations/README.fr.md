@@ -4,6 +4,10 @@
 
 **Trouve et fusionne les identifiants en double de ton coffre Bitwarden, avec un écran de revue avant toute modification.**
 
+### [▶ Essayer la démo en ligne](https://thomlaurent.github.io/bitwarden-duplicate-merger/) · [Télécharger](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
+
+<sub>Coffre fictif, dans ton navigateur, rien à installer.</sub>
+
 [![tests](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml/badge.svg)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/ThomLaurent/bitwarden-duplicate-merger?label=download)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
 [![demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-orange)](https://thomlaurent.github.io/bitwarden-duplicate-merger/)
@@ -13,7 +17,7 @@
 
 [English](../../README.md) · Français · [Español](README.es.md) · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
-<img src="../screenshots/review-conflict.png" alt="Écran de revue : trois identifiants Steam avec deux mots de passe différents" width="900">
+<a href="https://thomlaurent.github.io/bitwarden-duplicate-merger/"><img src="../screenshots/review-conflict.png" alt="Écran de revue : trois identifiants Steam avec deux mots de passe différents" width="900"></a>
 
 </div>
 

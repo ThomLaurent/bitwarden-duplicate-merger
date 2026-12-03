@@ -4,6 +4,10 @@
 
 **Encuentra y fusiona los inicios de sesión duplicados de tu caja fuerte de Bitwarden, con una pantalla de revisión antes de cualquier cambio.**
 
+### [▶ Probar la demo en línea](https://thomlaurent.github.io/bitwarden-duplicate-merger/) · [Descargar](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
+
+<sub>Caja fuerte ficticia, en tu navegador, nada que instalar.</sub>
+
 [![tests](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml/badge.svg)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/actions/workflows/tests.yml)
 [![release](https://img.shields.io/github/v/release/ThomLaurent/bitwarden-duplicate-merger?label=download)](https://github.com/ThomLaurent/bitwarden-duplicate-merger/releases/latest)
 [![demo](https://img.shields.io/badge/demo-try%20in%20your%20browser-orange)](https://thomlaurent.github.io/bitwarden-duplicate-merger/)
@@ -13,7 +17,7 @@
 
 [English](../../README.md) · [Français](README.fr.md) · Español · [Deutsch](README.de.md) · [简体中文](README.zh-CN.md)
 
-<img src="../screenshots/review-conflict.png" alt="Pantalla de revisión: tres inicios de sesión de Steam con dos contraseñas distintas" width="900">
+<a href="https://thomlaurent.github.io/bitwarden-duplicate-merger/"><img src="../screenshots/review-conflict.png" alt="Pantalla de revisión: tres inicios de sesión de Steam con dos contraseñas distintas" width="900"></a>
 
 </div>
 
