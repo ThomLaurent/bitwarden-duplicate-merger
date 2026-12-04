@@ -1405,7 +1405,9 @@ document.addEventListener("mouseover", (e) => {
 addEventListener("pointerdown", hideTip, true);
 addEventListener("scroll", hideTip, true);
 addEventListener("blur", hideTip);
-document.addEventListener("mouseleave", hideTip);
+// Events first: the hover state and animation frames can lag in a page framed by another one.
+document.addEventListener("mouseout", (e) => { if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip(); });
+document.addEventListener("pointermove", (e) => { if (tipFor && !tipFor.contains(e.target)) hideTip(); }, true);
 
 document.addEventListener("keydown", (e) => {
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;
