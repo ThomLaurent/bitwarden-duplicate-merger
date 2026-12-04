@@ -121,7 +121,10 @@ a.link:hover { text-decoration: underline; }
 .side.closed .g.sel { box-shadow: inset 3px 0 0 var(--accent); }
 .stip { position: absolute; z-index: 50; width: 250px; padding: 9px 11px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); font-size: 12px; line-height: 1.45; pointer-events: none; display: grid; gap: 3px; }
 .stip[hidden] { display: none; }
-.stip.gtip { position: fixed; z-index: 90; width: auto; max-width: 280px; white-space: pre-line; color: var(--fg); }
+.stip.gtip { position: fixed; z-index: 90; width: auto; max-width: 360px; white-space: pre-line; overflow-wrap: anywhere; color: var(--fg); display: block; }
+.stip.gtip.mono { font-family: var(--mono); }
+.stip.gtip .same { color: var(--faint); font-style: normal; }
+.stip.gtip .dif { color: var(--fg); }
 .stip b { font-weight: 600; }
 .stip span { color: var(--muted); }
 
@@ -273,9 +276,7 @@ a.link:hover { text-decoration: underline; }
 .r.ghost .nmwrap { opacity: .7; }
 
 /* Overflow tip and previews */
-.tip { position: absolute; z-index: 40; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .18); white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; display: flex; align-items: flex-start; }
-.tip[hidden] { display: none; }
-.tip.uri .same, .tip.uri .dif { font-style: normal; }
+
 .pv { position: absolute; z-index: 30; width: 400px; max-height: 340px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); overflow: hidden; }
 .pvh { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .pvh > .ico { color: var(--muted); }

@@ -867,8 +867,7 @@ function renderGroup(g) {
 
   dragRows(g, d, grid, wrap);
   const detail = h("div", { class: "group" }, dh, notesEls, shell, h("div", { class: "gap" }));
-  const tip = h("div", { class: "tip", hidden: true });
-  attachOverflowTip(wrap, tip);
+  attachOverflowTip(wrap);
   afterRender.push(() => {
     fitColumns(grid, cols);
     wrap.scrollLeft = ui.scroll;
@@ -877,7 +876,7 @@ function renderGroup(g) {
     grid.querySelectorAll(".r.trashed > .c").forEach((c) => { c.style.backgroundPosition = `${-c.offsetLeft}px 0`; });
     placePreview();
   });
-  return [detail, tip, renderPreview(), renderActions(g, d, canEdit)];
+  return [detail, renderPreview(), renderActions(g, d, canEdit)];
 }
 
 async function toggleSecrets(g, kind) {
@@ -949,29 +948,14 @@ function placePreview() {
 }
 
 // Full text over a cell whose content is cut, or over a multi-line value
-function attachOverflowTip(wrap, tip) {
+// Marks a cut cell, or one with several values, for the page's tooltip, which shows its full text.
+function attachOverflowTip(wrap) {
   wrap.addEventListener("mouseover", (e) => {
     const t = e.target.closest(".cell-txt, .nm");
-    if (!t || document.querySelector(".dragging-row")) return;
-    const full = t.dataset.full;
-    if (!full && t.scrollWidth <= t.clientWidth) return;
-    const det = wrap.closest(".detail");
-    tip.classList.toggle("uri", t.classList.contains("uri-txt"));
-    const cellEl = t.closest(".c");
-    const dr = det.getBoundingClientRect(), cr = cellEl.getBoundingClientRect(), tr = t.getBoundingClientRect();
-    const cs = getComputedStyle(t);
-    if (full) tip.textContent = full;
-    else tip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
-    const bg = getComputedStyle(cellEl).backgroundColor;
-    tip.style.background = bg && bg !== "rgba(0, 0, 0, 0)" ? bg : "";
-    Object.assign(tip.style, { font: cs.font, color: cs.color, letterSpacing: cs.letterSpacing, lineHeight: cs.lineHeight,
-      left: `${tr.left - dr.left - 11}px`, top: `${tr.top - dr.top + det.scrollTop - 9}px`, maxWidth: `${cr.right - tr.left + 11}px` });
-    tip.hidden = false;
+    if (!t) return;
+    if (t.dataset.full || t.scrollWidth > t.clientWidth) t.dataset.tip = t.dataset.full || t.textContent;
+    else delete t.dataset.tip;
   });
-  wrap.addEventListener("mouseout", (e) => {
-    if (!e.relatedTarget?.closest || e.relatedTarget.closest(".c") !== e.target.closest(".c")) tip.hidden = true;
-  });
-  wrap.addEventListener("scroll", () => { tip.hidden = true; });
 }
 
 function fitColumns(grid, cols) {
@@ -1388,7 +1372,7 @@ let tipFor = null, tipTimer = 0;
 function hideTip() { clearTimeout(tipTimer); tipFor = null; gtip.hidden = true; }
 document.addEventListener("mouseover", (e) => {
   const t = e.target.closest?.("[title], [data-tip]");
-  if (!t || t.closest(".g")) { if (tipFor && !tipFor.contains(e.target)) hideTip(); return; }
+  if (!t || t.closest(".g") || document.querySelector(".dragging-row")) { if (tipFor && !tipFor.contains(e.target)) hideTip(); return; }
   if (t.hasAttribute("title")) {
     t.dataset.tip = t.title;
     if (!t.hasAttribute("aria-label") && !t.textContent.trim()) t.setAttribute("aria-label", t.title);
@@ -1399,7 +1383,11 @@ document.addEventListener("mouseover", (e) => {
   tipFor = t;
   tipTimer = setTimeout(() => {
     if (!t.isConnected) return;
-    gtip.textContent = t.dataset.tip;
+    // A cut cell keeps its look in the tooltip: the parts of a web address that differ stay marked.
+    const cell = t.matches(".cell-txt, .nm") && !t.dataset.full;
+    if (cell) gtip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
+    else gtip.textContent = t.dataset.tip;
+    gtip.classList.toggle("mono", t.classList.contains("uri-txt") || (!!t.dataset.full && !!t.closest(".uri")));
     gtip.hidden = false;
     const r = t.getBoundingClientRect(), W = gtip.offsetWidth, H = gtip.offsetHeight;
     gtip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - W / 2, innerWidth - W - 8))}px`;
