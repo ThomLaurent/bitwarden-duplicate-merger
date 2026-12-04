@@ -105,7 +105,7 @@ a.link:hover { text-decoration: underline; }
 .g .k .ico { width: 16px; height: 16px; }
 .g.conflict .k .ico, .g.stale .k .ico { color: var(--warn); }
 .g.failed .k .ico { color: var(--trash); }
-.g.validated .k, .g.applied .k { margin-right: -8px; padding: 3px 8px; border-radius: 999px; }
+.g.validated .k, .g.applied .k { margin-right: -6px; padding: 3px 6px; border-radius: 999px; }
 .g.validated .k, .g.validated .k .ico { background: var(--keep); color: var(--panel); }
 .g.applied .k, .g.applied .k .ico { background: var(--line); color: var(--muted); }
 .g.applied .d { color: var(--muted); }
@@ -115,10 +115,13 @@ a.link:hover { text-decoration: underline; }
 .side.closed .g { grid-template-columns: 1fr; padding: 12px 0; justify-items: center; }
 .side.closed .g .k { grid-column: 1; grid-row: 1; gap: 0; font-size: 0; margin-right: 0; }
 .side.closed .g .k .ico { width: 17px; height: 17px; }
-.side.closed .g .k.plain { font-size: 12px; }
+.g .k.plain { display: none; }
+.side.closed .g .k.plain { display: flex; cursor: default; }
+.g .k .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
 .side.closed .g.sel { box-shadow: inset 3px 0 0 var(--accent); }
 .stip { position: absolute; z-index: 50; width: 250px; padding: 9px 11px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); font-size: 12px; line-height: 1.45; pointer-events: none; display: grid; gap: 3px; }
 .stip[hidden] { display: none; }
+.stip.gtip { position: fixed; z-index: 90; width: auto; max-width: 280px; white-space: pre-line; color: var(--fg); }
 .stip b { font-weight: 600; }
 .stip span { color: var(--muted); }
 

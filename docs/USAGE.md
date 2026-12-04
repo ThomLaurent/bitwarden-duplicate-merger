@@ -64,7 +64,7 @@ The demo vault holds every case in [USE_CASES.md](USE_CASES.md). It also plays t
 
 <img src="screenshots/review-rule.png" alt="Review of a group the rule can merge: three Amazon logins merged into one" width="900">
 
-The list on the left holds the groups and their number of logins. A badge marks validated (green) and applied (grey) groups, and an icon the groups changed in the vault or failed; hover it for its meaning. What the rule did (merge suggested, needs your choice, left alone) shows at the top of the group. The list shows all groups by default; the filters keep the groups to review, validated or applied. Groups keep their place when validated or applied, only stale and failed groups move to the top. The selected group is highlighted with a bar on its left. The button next to the search folds the list into a narrow column of icons.
+The list on the left holds the groups. A badge marks validated (green) and applied (grey) groups, and an icon the groups changed in the vault or failed; hover it for its meaning. What the rule did (merge suggested, needs your choice, left alone) shows at the top of the group. The list shows all groups by default; the filters keep the groups to review, validated or applied. Groups keep their place when validated or applied, only stale and failed groups move to the top. The selected group is highlighted with a bar on its left. The button next to the search folds the list into a narrow column of icons.
 
 Each group lists its logins in a table, newest first. Logins outside any merge are left untouched: validating a group where nothing is chosen changes nothing, and the rule no longer suggests these logins.
 

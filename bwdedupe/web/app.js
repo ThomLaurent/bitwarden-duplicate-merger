@@ -371,7 +371,7 @@ function renderRows(groups) {
       onclick: () => { select(g.id); render(); },
     },
     h("span", { class: "d" }, groupName(g)),
-    h("span", { class: `k${STATE_ICON[st] ? "" : " plain"}` }, STATE_ICON[st] ? icon(STATE_ICON[st]) : null, g.items.length),
+    h("span", { class: `k${STATE_ICON[st] ? "" : " plain"}` }, STATE_ICON[st] ? icon(STATE_ICON[st]) : h("i", { class: "dot" })),
     h("span", { class: "u" }, users.join(", ") || "(no username)"));
   });
 }
@@ -1380,6 +1380,35 @@ document.addEventListener("click", (e) => {
   document.querySelector(".pv")?.remove();
   document.querySelectorAll(".att.on").forEach((b) => b.classList.remove("on"));
 }, true);
+
+// One tooltip for the whole page, shown at once, in place of the browser's slow one; the list has its own.
+const gtip = h("div", { class: "stip gtip", hidden: true });
+document.body.append(gtip);
+let tipFor = null, tipTimer = 0;
+function hideTip() { clearTimeout(tipTimer); tipFor = null; gtip.hidden = true; }
+document.addEventListener("mouseover", (e) => {
+  const t = e.target.closest?.("[title], [data-tip]");
+  if (!t || t.closest(".g")) { if (tipFor && !tipFor.contains(e.target)) hideTip(); return; }
+  if (t.hasAttribute("title")) {
+    t.dataset.tip = t.title;
+    if (!t.hasAttribute("aria-label") && !t.textContent.trim()) t.setAttribute("aria-label", t.title);
+    t.removeAttribute("title");
+  }
+  if (t === tipFor || !t.dataset.tip) return;
+  hideTip();
+  tipFor = t;
+  tipTimer = setTimeout(() => {
+    if (!t.isConnected) return;
+    gtip.textContent = t.dataset.tip;
+    gtip.hidden = false;
+    const r = t.getBoundingClientRect(), W = gtip.offsetWidth, H = gtip.offsetHeight;
+    gtip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - W / 2, innerWidth - W - 8))}px`;
+    gtip.style.top = `${r.bottom + 6 + H < innerHeight - 8 ? r.bottom + 6 : r.top - H - 6}px`;
+  }, 150);
+});
+addEventListener("pointerdown", hideTip, true);
+addEventListener("scroll", hideTip, true);
+addEventListener("blur", hideTip);
 
 document.addEventListener("keydown", (e) => {
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;
