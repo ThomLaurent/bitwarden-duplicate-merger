@@ -1370,6 +1370,12 @@ const gtip = h("div", { class: "stip gtip", hidden: true });
 document.body.append(gtip);
 let tipFor = null, tipTimer = 0;
 function hideTip() { clearTimeout(tipTimer); tipFor = null; gtip.hidden = true; }
+// Hidden as soon as its element is no longer hovered, also when the page redraws under a still mouse.
+function watchTip() {
+  if (!tipFor) return;
+  if (!tipFor.isConnected || !tipFor.matches(":hover")) { hideTip(); return; }
+  requestAnimationFrame(watchTip);
+}
 document.addEventListener("mouseover", (e) => {
   const t = e.target.closest?.("[title], [data-tip]");
   if (!t || t.closest(".g") || document.querySelector(".dragging-row")) { if (tipFor && !tipFor.contains(e.target)) hideTip(); return; }
@@ -1378,7 +1384,8 @@ document.addEventListener("mouseover", (e) => {
     if (!t.hasAttribute("aria-label") && !t.textContent.trim()) t.setAttribute("aria-label", t.title);
     t.removeAttribute("title");
   }
-  if (t === tipFor || !t.dataset.tip) return;
+  if (t === tipFor) return;
+  if (!t.dataset.tip) { hideTip(); return; }
   hideTip();
   tipFor = t;
   tipTimer = setTimeout(() => {
@@ -1392,11 +1399,13 @@ document.addEventListener("mouseover", (e) => {
     const r = t.getBoundingClientRect(), W = gtip.offsetWidth, H = gtip.offsetHeight;
     gtip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - W / 2, innerWidth - W - 8))}px`;
     gtip.style.top = `${r.bottom + 6 + H < innerHeight - 8 ? r.bottom + 6 : r.top - H - 6}px`;
+    watchTip();
   }, 150);
 });
 addEventListener("pointerdown", hideTip, true);
 addEventListener("scroll", hideTip, true);
 addEventListener("blur", hideTip);
+document.addEventListener("mouseleave", hideTip);
 
 document.addEventListener("keydown", (e) => {
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;
