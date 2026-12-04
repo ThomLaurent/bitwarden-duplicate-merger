@@ -124,6 +124,7 @@ a.link:hover { text-decoration: underline; }
 .stip.gtip { position: fixed; z-index: 90; width: auto; max-width: 360px; white-space: pre-line; overflow-wrap: anywhere; color: var(--fg); }
 .stip.gtip:not([hidden]) { display: block; }
 .stip.gtip.mono { font-family: var(--mono); }
+.stip.gtip.inplace { max-width: calc(100vw - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stip.gtip .same { color: var(--faint); font-style: normal; }
 .stip.gtip .dif { color: var(--fg); }
 .stip b { font-weight: 600; }

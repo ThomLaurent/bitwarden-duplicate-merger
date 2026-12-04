@@ -10,18 +10,23 @@ const FILTERS = [
 ];
 const STATE_TIP = {
   conflict: ["Needs your choice", "The logins differ (password, TOTP...), so nothing is merged until you decide."],
-  rule: ["Merge suggested", "Same username and password: the rule proposes a merge for you to check."],
+  rule: ["Merge suggested", "Same username and password"],
   skipped: ["Left alone by the rule", "These logins are never merged on their own (passkeys on several, for example)."],
   manual: ["Your group", "You grouped these logins by hand."],
   rename: ["Rename", "You asked to rename this login after its domain."],
-  validated: ["Validated", "Your decision is saved. It runs when you click Apply."],
-  applied: ["Applied", "Done in the vault. The report lists what changed."],
-  stale: ["Changed in the vault", "A login changed since your review: check the group again."],
-  failed: ["Failed", "Bitwarden refused a change: see the message in the group."],
+  validated: ["Validated", "Runs when you click Apply."],
+  applied: ["Applied", "Done in the vault, see History."],
+  stale: ["Changed in the vault", "A login changed since your review."],
+  failed: ["Failed", "Bitwarden refused a change."],
 };
 // The list shows where a group stands; what the rule did shows in the group itself.
 const STATE_ICON = { validated: "check", applied: "dcheck", stale: "warn", failed: "warn" };
 const KIND_ICON = { conflict: "split", rule: "join", skipped: "skip", manual: "pencil", rename: "pencil" };
+
+// Tooltips wait for the mouse to rest, then follow at once while it moves from one to the next.
+let tipClosed = -Infinity;
+const tipWait = () => (performance.now() - tipClosed < 500 ? 0 : 600);
+const tipShut = () => { tipClosed = performance.now(); };
 const NOTES_SEPARATOR = "\n\n----\n\n";
 const FIELD_ICON = { 0: "text", 1: "lock", 2: "toggle", 3: "link" };
 
@@ -281,14 +286,14 @@ function renderTop() {
   const dark = theme() === "dark";
   return h("header", { class: "top" },
     h("span", { class: "brand" }, "Duplicate merger"),
-    s.demo && h("span", { class: "tag demo", title: "Changes stay in memory and are lost when you quit" }, "Demo vault, made-up data"),
+    s.demo && h("span", { class: "tag demo", title: "Changes are lost when you quit" }, "Demo vault, made-up data"),
     h("nav", { class: "tabs" }, tab("review", "Review", s.groups.filter((g) => g.status !== "applied").length),
       tab("logins", "All logins", Object.keys(s.items).length), tab("history", "History", s.runs.length)),
     h("span", { class: "meter", title: `${done} applied, ${validated} validated, ${total} groups`,
       style: `--p:${total ? ((done + validated) / total) * 100 : 0}%` }, h("i"), `${done + validated}/${total}`),
     h("span", { class: "spacer" }),
     updateNotice(),
-    h("button", { class: "ibtn", title: dark ? "Switch to the light theme" : "Switch to the dark theme",
+    h("button", { class: "ibtn", title: dark ? "Light theme" : "Dark theme",
       "aria-label": "Switch theme", onclick: () => { if (dark) { ui.themeAsk = true; render(); } else setTheme("dark"); } },
     icon(dark ? "sun" : "moon")),
     h("button", { class: "ibtn", title: "Sync with Bitwarden", "aria-label": "Sync with Bitwarden", onclick: refresh }, icon("refresh")),
@@ -340,14 +345,27 @@ function renderSide(groups) {
         oninput: (e) => { ui.query = e.target.value; rerenderList(); },
       }))),
     h("div", { class: "filters" }, FILTERS.map(([id, label, ic], i) => [
-      h("button", { class: ui.filter === id ? "on" : "", title: label, onclick: () => { ui.filter = id; render(); } },
+      h("button", { class: ui.filter === id ? "on" : "", title: ic ? label : null, onclick: () => { ui.filter = id; render(); } },
         ic ? icon(ic) : `${label} `, counts[id]),
       i === 0 ? h("i", { class: "fdiv" }) : null])),
     h("div", { class: "rows" }, renderRows(groups)),
     stip);
   side.addEventListener("mouseover", (e) => {
     const t = e.target.closest(ui.sideClosed ? ".g" : ".g .k");
-    if (!t || (!ui.sideClosed && t.classList.contains("plain"))) { stip.hidden = true; return; }
+    if (!t || (!ui.sideClosed && t.classList.contains("plain"))) { hideSideTip(); return; }
+    if (t === stipFor) return;
+    hideSideTip();
+    stipFor = t;
+    stipTimer = setTimeout(() => showSideTip(t), tipWait());
+  });
+  let stipFor = null, stipTimer = 0;
+  function hideSideTip() {
+    clearTimeout(stipTimer);
+    if (!stip.hidden) tipShut();
+    stipFor = null; stip.hidden = true;
+  }
+  function showSideTip(t) {
+    if (!t.isConnected) return;
     const row = t.closest(".g"), g = groupById(row.dataset.id), st = groupState(g);
     const [title, text] = STATE_ICON[st] ? STATE_TIP[st] : ["To review", ""];
     if (ui.sideClosed) stip.replaceChildren(h("b", {}, groupName(g)), h("span", {}, `${row.querySelector(".u").textContent} · ${title}`));
@@ -356,8 +374,9 @@ function renderSide(groups) {
     stip.style.left = `${ui.sideClosed ? gr.right - sr.left + 8 : gr.right - sr.left - 262}px`;
     stip.style.top = `${gr.bottom - sr.top + side.scrollTop + 4}px`;
     stip.hidden = false;
-  });
-  side.addEventListener("mouseleave", () => { stip.hidden = true; });
+  }
+  side.addEventListener("mouseleave", hideSideTip);
+  side.addEventListener("pointerdown", hideSideTip);
   return side;
 }
 
@@ -619,7 +638,7 @@ function renderGroup(g) {
   wrap.addEventListener("scroll", edge);
 
   grid.append(h("div", { class: "hrow" }, h("div"), h("div"), cols.map((c) => h("div", {}, COLS[c].label,
-    c === "name" ? h("span", { class: "sorth", title: "Sorted by last modified, newest first" }, icon("clock"), icon("down")) : null))));
+    c === "name" ? h("span", { class: "sorth", title: "Newest first" }, icon("clock"), icon("down")) : null))));
 
   // Values
 
@@ -628,7 +647,7 @@ function renderGroup(g) {
     const value = ui.revealed[`${id}:${kind}`];
     const color = colors[kind].get(g[`${kind}Labels`][id]);
     const masked = "•".repeat(g[`${kind}Lengths`]?.[id] || 8);
-    const v = h("span", { class: "pwv", title: shown ? `Hide the ${kind === "totp" ? "TOTP keys" : "passwords"}` : `Show the ${kind === "totp" ? "TOTP keys" : "passwords"}` },
+    const v = h("span", { class: "pwv", title: `${shown ? "Hide" : "Show"} ${kind === "totp" ? "TOTP keys" : "passwords"}` },
       shown && value !== undefined ? value : masked);
     if (color) v.style.setProperty("--sc", color);
     v.addEventListener("click", (e) => {
@@ -678,7 +697,7 @@ function renderGroup(g) {
     return previewButton(`n:${owner}`, "note", ids.length > 1 ? "merged" : plural(item(ids[0]).notesLines || 1, "line"),
       ids.length === 1 ? colors.notes.get(g.notesLabels[ids[0]]) : null,
       { kind: "notes", ids, title: ids.length > 1 ? "Merged notes" : "Note", sub: ids.length > 1 ? `${ids.length} notes` : item(ids[0]).name },
-      "Click to read");
+      null);
   }
   function fieldButtons(ids) {
     const out = [];
@@ -689,7 +708,7 @@ function renderGroup(g) {
         if (seen.has(label)) return;
         seen.add(label);
         out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "text", null, colors.fields.get(label),
-          { kind: "field", id, index: n, title: f.name, sub: `custom field · ${item(id).name}` }, `${f.name} (custom field), click to read`));
+          { kind: "field", id, index: n, title: f.name, sub: `custom field · ${item(id).name}` }, f.name));
       });
     }
     return out;
@@ -700,7 +719,7 @@ function renderGroup(g) {
     const out = it.attachmentFiles.map((a, n) => previewButton(`a:${id}:${n}`, "clip", null, colors.atts.get(attKey(a)),
       { kind: "attachment", id, file: a, title: a.name, sub: `${a.size} · attached to ${it.name} (${day(it.revision)})` },
       `${a.name} (${a.size})`));
-    if (it.passkeys) out.unshift(h("span", { class: "att fld", title: "Passkey: it stays on this login, which is the one kept" }, icon("key")));
+    if (it.passkeys) out.unshift(h("span", { class: "att fld", title: "Passkey, stays on this login" }, icon("key")));
     return out;
   }
 
@@ -713,12 +732,12 @@ function renderGroup(g) {
   function mergePill(key, m) {
     const on = !!mode && mode.anchor === key;
     if (on) {
-      return h("button", { class: "act-b mpill on", "aria-pressed": "true", title: "Merge mode is on: check the logins to add here. Click to stop (Esc).",
+      return h("button", { class: "act-b mpill on", "aria-pressed": "true", title: "Stop merging (Esc)",
         onclick: (e) => { e.stopPropagation(); stopMode(); render(); } }, "Done");
     }
     const none = !candidates(g, d, m ? m.uid : null).filter((c) => c !== key).length;
     return h("button", { class: "act-b mpill", "aria-pressed": "false", "aria-label": "Merge", disabled: none,
-      title: none ? "Nothing left to merge" : "Merge other logins into this one",
+      title: none ? "Nothing left to merge" : "Merge logins into this one",
       onclick: (e) => {
         e.stopPropagation();
         if (m) { ui.mode = { gid: g.id, anchor: m.uid }; render(); return; }
@@ -755,7 +774,7 @@ function renderGroup(g) {
     if (live) {
       if (m) {
         if (!mode || mode.anchor === m.uid) {
-          const x = btn("x", "out", "Take out of this merge: left untouched", () => change(g, (y) => takeOut(y, id)));
+          const x = btn("x", "out", "Take out of the merge", () => change(g, (y) => takeOut(y, id)));
           const branch = () => r.querySelector(`.tw path[data-k="${CSS.escape(id)}"]`);
           x.addEventListener("mouseenter", () => branch()?.classList.add("out"));
           x.addEventListener("mouseleave", () => branch()?.classList.remove("out"));
@@ -830,7 +849,7 @@ function renderGroup(g) {
     if (live && g.kind !== "rename") lead.append(cand ? chooser(m) : mergePill(m.uid, m));
     else lead.append(h("span", { class: "act-b mpill static", title: m.done ? "Already applied" : "Merged login" }, icon("join")));
     head.append(lead, h("div", { class: "c tree" }), h("div", { class: "c" }, h("input", {
-      class: "nmi", value: m.name, disabled: !live, title: "Name of the merged login", "aria-label": "Name of the merged login",
+      class: "nmi", value: m.name, disabled: !live, "aria-label": "Name of the merged login",
       onclick: (e) => e.stopPropagation(), onpointerdown: (e) => e.stopPropagation(),
       onchange: (e) => {
         const name = e.target.value.trim() || m.name;
@@ -1262,7 +1281,7 @@ function renderReport() {
       h("span", { class: "small" }, run ? `Run of ${date(run.started)}` : ""),
       h("span", { class: "spacer" }),
       tool("folder", "Show the file in its folder", () => reportAction("folder")),
-      tool("external", "Open in the browser, to print it or keep it in a tab", () => reportAction("browser"))),
+      tool("external", "Open in the browser", () => reportAction("browser"))),
     // The report is a static page from the tool; the sandbox still keeps any script out.
     h("iframe", { class: "report", sandbox: "", title: "Report", srcdoc: (ui.report?.html || "").replace("<html ", `<html data-theme="${theme()}" `) }));
 }
@@ -1270,7 +1289,7 @@ function renderReport() {
 function updateNotice() {
   const u = ui.state.update;
   return u && h("a", { class: "tag update", href: u.url, target: "_blank", rel: "noopener",
-    title: "Opens the release page in your browser. The tool downloads nothing." }, `Version ${u.version} available`);
+    title: "Opens the release page, downloads nothing" }, `Version ${u.version} available`);
 }
 
 // All logins
@@ -1308,7 +1327,7 @@ function renderLogins() {
       h("span", { class: "spacer" }),
       h("span", { class: "small" }, `${picked.length} selected`),
       h("button", {
-        class: "abtn", disabled: picked.length < 2, title: "Group the selected logins by hand (e.g. amazon.fr and amazon.com)",
+        class: "abtn", disabled: picked.length < 2, title: "For logins the rule did not group",
         onclick: async () => {
           try {
             const res = await api("/api/group/create", { items: picked });
@@ -1318,7 +1337,7 @@ function renderLogins() {
         },
       }, "Group selected"),
       h("button", {
-        class: "abtn", disabled: !picked.length, title: "Rename the selected logins after their domain (not in a group only)",
+        class: "abtn", disabled: !picked.length, title: "Name them after their domain",
         onclick: async () => {
           try {
             const res = await api("/api/rename", { items: picked });
@@ -1365,11 +1384,15 @@ document.addEventListener("click", (e) => {
   document.querySelectorAll(".att.on").forEach((b) => b.classList.remove("on"));
 }, true);
 
-// One tooltip for the whole page, shown at once, in place of the browser's slow one; the list has its own.
+// One tooltip for the whole page, in place of the browser's; the list has its own.
 const gtip = h("div", { class: "stip gtip", hidden: true });
 document.body.append(gtip);
 let tipFor = null, tipTimer = 0;
-function hideTip() { clearTimeout(tipTimer); tipFor = null; gtip.hidden = true; }
+function hideTip() {
+  clearTimeout(tipTimer);
+  if (!gtip.hidden) tipShut();
+  tipFor = null; gtip.hidden = true;
+}
 // Hidden as soon as its element is no longer hovered, also when the page redraws under a still mouse.
 function watchTip() {
   if (!tipFor) return;
@@ -1395,14 +1418,26 @@ document.addEventListener("mouseover", (e) => {
     if (cell) gtip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
     else gtip.textContent = t.dataset.tip;
     gtip.classList.toggle("mono", t.classList.contains("uri-txt") || (!!t.dataset.full && !!t.closest(".uri")));
+    gtip.classList.toggle("inplace", cell);
+    const cs = getComputedStyle(t);
+    gtip.style.fontSize = cell ? cs.fontSize : "";
+    gtip.style.lineHeight = cell ? cs.lineHeight : "";
     gtip.hidden = false;
     const r = t.getBoundingClientRect(), W = gtip.offsetWidth, H = gtip.offsetHeight;
-    gtip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - W / 2, innerWidth - W - 8))}px`;
-    gtip.style.top = `${r.bottom + 6 + H < innerHeight - 8 ? r.bottom + 6 : r.top - H - 6}px`;
+    if (cell) {
+      // Over the cut text itself, so it only grows to the right and hides no other row.
+      const g = getComputedStyle(gtip), dx = parseFloat(g.paddingLeft) + parseFloat(g.borderLeftWidth);
+      const dy = parseFloat(g.paddingTop) + parseFloat(g.borderTopWidth);
+      gtip.style.left = `${Math.max(8, Math.min(r.left - dx, innerWidth - W - 8))}px`;
+      gtip.style.top = `${Math.max(8, Math.min(r.top - dy, innerHeight - H - 8))}px`;
+    } else {
+      gtip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - W / 2, innerWidth - W - 8))}px`;
+      gtip.style.top = `${r.bottom + 6 + H < innerHeight - 8 ? r.bottom + 6 : r.top - H - 6}px`;
+    }
     watchTip();
-  }, 150);
+  }, tipWait());
 });
-addEventListener("pointerdown", hideTip, true);
+addEventListener("pointerdown", () => { hideTip(); tipClosed = -Infinity; }, true);
 addEventListener("scroll", hideTip, true);
 addEventListener("blur", hideTip);
 // Events first: the hover state and animation frames can lag in a page framed by another one.

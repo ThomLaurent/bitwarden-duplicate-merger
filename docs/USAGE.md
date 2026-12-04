@@ -73,7 +73,7 @@ Each group lists its logins in a table, newest first. Logins outside any merge a
 - Where the absorbed logins differ, click the value to keep: a check marks it, and values not kept are dimmed. Username, password, TOTP key, folder and attachments come from one login; web addresses, notes and custom fields can be kept from several. Web addresses offer a choice only when the logins are on different domains: the merged login gets one base domain URI per domain, so `www.` and `espace.` of the same site give the same result. Unchecking a folder or TOTP key keeps none.
 - Passwords and TOTP keys stay hidden, as one dot per character so they keep their width when shown. Click one, then **Show**, to show all of them in the group; click again to hide them. Their color tells which logins hold the same value. Notes, custom fields and attachments open in a small window beside their column when clicked, so the same column on the other logins stays clickable; a click elsewhere closes it. Attachments show their name and size only: opening them would make `bw` write the file to disk.
 - **Trash** on a login outside any merge sends it to the Bitwarden trash, for an account you no longer use.
-- A cut value shows in full when you hover it. Columns with no value in the group are hidden; wide tables scroll sideways with the first columns kept in place.
+- A cut value shows in full, over the cell, when the mouse rests on it. Tooltips wait a moment the first time, then follow at once from one button to the next. Columns with no value in the group are hidden; wide tables scroll sideways with the first columns kept in place.
 - **Undo** (or `Ctrl+Z`) reverts the last change to the group.
 - The sun and moon button switches between the light and dark themes.
 
