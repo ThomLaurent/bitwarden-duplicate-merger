@@ -203,6 +203,12 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(items["st-3"]["name"], "Steam")
         self.assertTrue(items["st-1"].get("deletedDate"))
 
+    def test_attachment_size_without_size_name(self):
+        from bwdedupe.vault import size_name
+        self.assertEqual(size_name("1000"), "1000 Bytes")
+        self.assertEqual(size_name("48213"), "47.08 KB")
+        self.assertEqual(size_name(None), "")
+
     def test_a_login_cannot_be_in_two_merges(self):
         s = self.session()
         gid = s.create_group(["eb-1", "eb-2", "rd-1"])

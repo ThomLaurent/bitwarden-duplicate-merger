@@ -345,7 +345,7 @@ function renderSide(groups) {
         oninput: (e) => { ui.query = e.target.value; rerenderList(); },
       }))),
     h("div", { class: "filters" }, FILTERS.map(([id, label, ic], i) => [
-      h("button", { class: ui.filter === id ? "on" : "", title: ic ? label : null, onclick: () => { ui.filter = id; render(); } },
+      h("button", { class: `f-${id}${ui.filter === id ? " on" : ""}`, title: ic ? label : null, onclick: () => { ui.filter = id; render(); } },
         ic ? icon(ic) : `${label} `, counts[id]),
       i === 0 ? h("i", { class: "fdiv" }) : null])),
     h("div", { class: "rows" }, renderRows(groups)),
@@ -611,7 +611,7 @@ function renderGroup(g) {
   const anyPasskey = (m) => m.include.some((i) => item(i).passkeys);
 
   const dh = h("div", { class: "dhead" }, h("h2", {}, groupName(g)));
-  if (g.reason) dh.append(h("span", { class: `kind ${g.kind}` }, icon(g.kind === "conflict" ? "split" : "skip"), g.reason));
+  if (g.reason) dh.append(h("span", { class: `kind ${g.kind}` }, icon(g.kind === "conflict" ? "split" : "skip"), `${STATE_TIP[g.kind]?.[0] || "Not merged"}: ${g.reason}`));
   if (g.kind === "manual" || g.kind === "rename") dh.append(h("span", { class: "kind mine" }, icon("pencil"), STATE_TIP[g.kind][0]));
   if (g.kind === "rule") dh.append(h("span", { class: "kind rule", title: STATE_TIP.rule[1] }, icon(KIND_ICON.rule), STATE_TIP.rule[0]));
   if (["stale", "failed", "validated", "applied"].includes(g.status)) dh.append(h("span", { class: `kind ${g.status}` }, icon(STATE_ICON[g.status]), STATE_TIP[g.status][0]));
@@ -707,7 +707,7 @@ function renderGroup(g) {
         const label = (g.fieldLabels[id] || [])[n];
         if (seen.has(label)) return;
         seen.add(label);
-        out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "text", null, colors.fields.get(label),
+        out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "text", f.name, colors.fields.get(label),
           { kind: "field", id, index: n, title: f.name, sub: `custom field · ${item(id).name}` }, f.name));
       });
     }
@@ -863,7 +863,9 @@ function renderGroup(g) {
       else if (c === "uri") {
         const uris = resultUris(g, m);
         const hosts = [...new Set(uris.map((u) => { const p = uriParts(u); return p.sub + p.base; }))];
-        head.append(h("div", { class: "c flex uri" }, h("span", { class: "cell-txt", "data-full": uris.length > 1 ? uris.join("\n") : null }, hosts[0] || ""),
+        const from = new Set((m.urisFrom || m.include).flatMap((i) => item(i).uris.map((u) => u.uri))).size;
+        const note = from > uris.length ? `${from} addresses in the logins, one kept per domain` : null;
+        head.append(h("div", { class: "c flex uri" }, h("span", { class: "cell-txt", "data-full": uris.length > 1 || note ? uris.join("\n") : null, "data-note": note }, hosts[0] || ""),
           uris.length > 1 ? h("em", { class: "same" }, `+${uris.length - 1}`) : null));
       } else if (c === "pw") head.append(h("div", { class: "c flex pwc" }, chip("password", m.passwordFrom)));
       else if (c === "totp") head.append(h("div", { class: "c flex pwc" }, m.totpFrom ? chip("totp", m.totpFrom) : null));
@@ -1417,6 +1419,7 @@ document.addEventListener("mouseover", (e) => {
     const cell = t.matches(".cell-txt, .nm") && !t.dataset.full;
     if (cell) gtip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
     else gtip.textContent = t.dataset.tip;
+    if (t.dataset.note) gtip.append(h("div", { class: "tipnote" }, t.dataset.note));
     gtip.classList.toggle("mono", t.classList.contains("uri-txt") || (!!t.dataset.full && !!t.closest(".uri")));
     gtip.classList.toggle("inplace", cell);
     const cs = getComputedStyle(t);
@@ -1431,7 +1434,10 @@ document.addEventListener("mouseover", (e) => {
       gtip.style.left = `${Math.max(8, Math.min(r.left - dx, innerWidth - W - 8))}px`;
       gtip.style.top = `${Math.max(8, Math.min(r.top - dy, innerHeight - H - 8))}px`;
     } else {
-      gtip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - W / 2, innerWidth - W - 8))}px`;
+      // A cell's text starts where the cell's does.
+      const g = getComputedStyle(gtip), dx = parseFloat(g.paddingLeft) + parseFloat(g.borderLeftWidth);
+      const left = t.matches(".cell-txt, .nm") ? r.left - dx : r.left + r.width / 2 - W / 2;
+      gtip.style.left = `${Math.max(8, Math.min(left, innerWidth - W - 8))}px`;
       gtip.style.top = `${r.bottom + 6 + H < innerHeight - 8 ? r.bottom + 6 : r.top - H - 6}px`;
     }
     watchTip();

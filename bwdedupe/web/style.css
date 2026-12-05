@@ -96,6 +96,9 @@ a.link:hover { text-decoration: underline; }
 .filters button { font-size: 12px; padding: 3px 9px; border-radius: 12px; color: var(--muted); border: 1px solid var(--line); background: none; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .filters button.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .filters .ico { width: 14px; height: 14px; }
+.filters .f-review .ico { color: var(--warn); }
+.filters .f-validated .ico { color: var(--keep); }
+.filters .f-applied .ico { color: var(--muted); }
 .filters .fdiv { width: 1px; align-self: stretch; background: var(--line); margin: 2px 6px; }
 .g { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
 .g:hover { background: var(--hover); }
@@ -124,6 +127,7 @@ a.link:hover { text-decoration: underline; }
 .stip.gtip { position: fixed; z-index: 90; width: auto; max-width: 360px; white-space: pre-line; overflow-wrap: anywhere; color: var(--fg); }
 .stip.gtip:not([hidden]) { display: block; }
 .stip.gtip.mono { font-family: var(--mono); }
+.stip.gtip .tipnote { font-family: var(--body); color: var(--muted); margin-top: 4px; white-space: normal; }
 .stip.gtip.inplace { max-width: calc(100vw - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stip.gtip .same { color: var(--faint); font-style: normal; }
 .stip.gtip .dif { color: var(--fg); }
@@ -253,7 +257,7 @@ a.link:hover { text-decoration: underline; }
 .att.fld { cursor: default; }
 .att.fld:hover { border-color: var(--line); }
 .att .ico { color: var(--muted); width: 13px; height: 13px; }
-.att small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 2px; }
+.att small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 2px; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
 .att .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .att .sw[hidden] { display: none; }
 .c.other { gap: 6px; flex-wrap: nowrap; }
