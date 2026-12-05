@@ -64,7 +64,7 @@ The demo vault holds every case in [USE_CASES.md](USE_CASES.md). It also plays t
 
 <img src="screenshots/review-rule.png" alt="Review of a group the rule can merge: three Amazon logins merged into one" width="900">
 
-The list on the left holds the groups. A badge marks validated (green) and applied (grey) groups, and an icon the groups changed in the vault or failed; hover it for its meaning. What the rule did (merge suggested, needs your choice, left alone, with the reason) shows at the top of the group. The filter icons match the badges. The list shows all groups by default; the filters keep the groups to review, validated or applied. Groups keep their place when validated or applied, only stale and failed groups move to the top. The selected group is highlighted with a bar on its left. The button next to the search folds the list into a narrow column of icons.
+The list on the left holds the groups. A badge marks validated (green) and applied (blue, sent to the vault) groups, and an icon the groups changed in the vault or failed; hover it for its meaning. What the tool suggests (merge suggested, needs your choice, no suggestion, with the reason) shows at the top of the group. The filter icons match the badges. The list shows all groups by default; the filters keep the groups to review, validated or applied. Groups keep their place when validated or applied, only stale and failed groups move to the top. The selected group is highlighted with a bar on its left. The button next to the search folds the list into a narrow column of icons.
 
 Each group lists its logins in a table, newest first. Logins outside any merge are left untouched: validating a group where nothing is chosen changes nothing, and the rule no longer suggests these logins.
 
@@ -92,7 +92,7 @@ An encrypted backup (`bw export --format encrypted_json`) is made first unless y
 ## Reports
 
 Each run writes `bw-dedupe-reports/bw-dedupe-report-<date>.html`, which opens without the tool. The tool shows the report in its window, and the **History** tab reopens them. Above the report, the folder button shows the file in its folder, and the other button opens it in the browser, to print it or keep it in a tab. A report shows:
-- what differs from the rule: groups you created, resolved or changed, with your decisions;
+- what differs from the suggestions: groups you created, resolved or changed, with your decisions;
 - what was not applied (item changed in the vault, `bw` error);
 - the merges applied as suggested;
 - the `bw restore item <id>` commands to bring trashed items back.

@@ -1,6 +1,6 @@
 :root {
   --bg: #f3f4f8; --panel: #ffffff; --fg: #1b1d2a; --muted: #6a6f85; --faint: #a3a7b8; --line: #e3e5ee; --hover: #f5f6fb;
-  --sub: #eef0f6; --accent: #4b55d6; --accent-soft: #eceefe; --keep: #1f8a5b; --keep-soft: #e8f6ef;
+  --sub: #eef0f6; --accent: #4b55d6; --accent-soft: #eceefe; --keep: #1f8a5b; --keep-soft: #e8f6ef; --done: #1f78c1; --done-soft: #e6f1fb;
   --trash: #c2413b; --trash-soft: #fcefee; --hatch: rgba(194, 65, 59, .14); --warn: #b8660b; --warn-soft: #fff3e2;
   --s1: #4b55d6; --s2: #d9822b; --s3: #1f9d8f; --s4: #b24bc9; --s5: #c2413b; --s6: #6b8e23;
   --display: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -11,7 +11,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #12131a; --panel: #1b1d27; --fg: #e8e9f1; --muted: #9aa0b8; --faint: #5d6278; --line: #2c2f3d; --hover: #232634;
-    --sub: #15161f; --accent: #8d95ff; --accent-soft: #262a4a; --keep: #4cc790; --keep-soft: #16291f;
+    --sub: #15161f; --accent: #8d95ff; --accent-soft: #262a4a; --keep: #4cc790; --keep-soft: #16291f; --done: #5aaeea; --done-soft: #15243a;
     --trash: #f07a73; --trash-soft: #2e1a1a; --hatch: rgba(240, 122, 115, .16); --warn: #f0a54a; --warn-soft: #2e2314;
     --s1: #8d95ff; --s2: #f0a54a; --s3: #4fd1c1; --s4: #d58ce6; --s5: #f07a73; --s6: #a5c85a;
     color-scheme: dark;
@@ -19,7 +19,7 @@
 }
 :root[data-theme="dark"] {
   --bg: #12131a; --panel: #1b1d27; --fg: #e8e9f1; --muted: #9aa0b8; --faint: #5d6278; --line: #2c2f3d; --hover: #232634;
-  --sub: #15161f; --accent: #8d95ff; --accent-soft: #262a4a; --keep: #4cc790; --keep-soft: #16291f;
+  --sub: #15161f; --accent: #8d95ff; --accent-soft: #262a4a; --keep: #4cc790; --keep-soft: #16291f; --done: #5aaeea; --done-soft: #15243a;
   --trash: #f07a73; --trash-soft: #2e1a1a; --hatch: rgba(240, 122, 115, .16); --warn: #f0a54a; --warn-soft: #2e2314;
   --s1: #8d95ff; --s2: #f0a54a; --s3: #4fd1c1; --s4: #d58ce6; --s5: #f07a73; --s6: #a5c85a;
   color-scheme: dark;
@@ -98,7 +98,7 @@ a.link:hover { text-decoration: underline; }
 .filters .ico { width: 14px; height: 14px; }
 .filters .f-review .ico { color: var(--warn); }
 .filters .f-validated .ico { color: var(--keep); }
-.filters .f-applied .ico { color: var(--muted); }
+.filters .f-applied .ico { color: var(--done); }
 .filters .fdiv { width: 1px; align-self: stretch; background: var(--line); margin: 2px 6px; }
 .g { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
 .g:hover { background: var(--hover); }
@@ -110,7 +110,7 @@ a.link:hover { text-decoration: underline; }
 .g.failed .k .ico { color: var(--trash); }
 .g.validated .k, .g.applied .k { margin-right: -6px; padding: 3px 6px; border-radius: 999px; }
 .g.validated .k, .g.validated .k .ico { background: var(--keep); color: var(--panel); }
-.g.applied .k, .g.applied .k .ico { background: var(--line); color: var(--muted); }
+.g.applied .k, .g.applied .k .ico { background: var(--done); color: var(--panel); }
 .g.applied .d { color: var(--muted); }
 .g.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .side.closed .search, .side.closed .filters, .side.closed .g .d, .side.closed .g .u { display: none; }
@@ -143,7 +143,7 @@ a.link:hover { text-decoration: underline; }
 .kind.skipped { background: var(--hover); color: var(--muted); }
 .kind.mine, .kind.rule { background: var(--accent-soft); color: var(--accent); }
 .kind.validated { background: var(--keep); color: var(--panel); }
-.kind.applied { background: var(--keep-soft); color: var(--keep); }
+.kind.applied { background: var(--done-soft); color: var(--done); }
 .kind.failed { background: var(--trash-soft); color: var(--trash); }
 .mhint { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; font-size: 12.5px; color: var(--keep); background: var(--keep-soft); border-radius: 14px; padding: 5px 12px; }
 .mhint .ico { width: 15px; height: 15px; }
@@ -257,6 +257,9 @@ a.link:hover { text-decoration: underline; }
 .att.fld { cursor: default; }
 .att.fld:hover { border-color: var(--line); }
 .att .ico { color: var(--muted); width: 13px; height: 13px; }
+.ico.field { width: 16px; height: 16px; }
+.ico.field .ink { stroke: var(--panel); }
+.ico.field .ink-fill { fill: var(--panel); stroke: none; }
 .att small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 2px; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
 .att .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .att .sw[hidden] { display: none; }

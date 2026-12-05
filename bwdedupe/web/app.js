@@ -6,12 +6,12 @@ const FILTERS = [
   ["all", "All", null, () => true],
   ["review", "To review", "pencil", (g) => OPEN_REVIEW.has(g.status)],
   ["validated", "Validated", "check", (g) => g.status === "validated"],
-  ["applied", "Applied", "dcheck", (g) => g.status === "applied"],
+  ["applied", "Applied", "upload", (g) => g.status === "applied"],
 ];
 const STATE_TIP = {
   conflict: ["Needs your choice", "The logins differ (password, TOTP...), so nothing is merged until you decide."],
   rule: ["Merge suggested", "Same username and password"],
-  skipped: ["Left alone by the rule", "These logins are never merged on their own (passkeys on several, for example)."],
+  skipped: ["No suggestion", "These logins are never merged on their own (passkeys on several, for example)."],
   manual: ["Your group", "You grouped these logins by hand."],
   rename: ["Rename", "You asked to rename this login after its domain."],
   validated: ["Validated", "Runs when you click Apply."],
@@ -20,7 +20,7 @@ const STATE_TIP = {
   failed: ["Failed", "Bitwarden refused a change."],
 };
 // The list shows where a group stands; what the rule did shows in the group itself.
-const STATE_ICON = { validated: "check", applied: "dcheck", stale: "warn", failed: "warn" };
+const STATE_ICON = { validated: "check", applied: "upload", stale: "warn", failed: "warn" };
 const KIND_ICON = { conflict: "split", rule: "join", skipped: "skip", manual: "pencil", rename: "pencil" };
 
 // Tooltips wait for the mouse to rest, then follow at once while it moves from one to the next.
@@ -28,7 +28,7 @@ let tipClosed = -Infinity;
 const tipWait = () => (performance.now() - tipClosed < 500 ? 0 : 600);
 const tipShut = () => { tipClosed = performance.now(); };
 const NOTES_SEPARATOR = "\n\n----\n\n";
-const FIELD_ICON = { 0: "text", 1: "lock", 2: "toggle", 3: "link" };
+const FIELD_ICON = { 0: "fieldText", 1: "fieldHidden", 2: "fieldCheckbox", 3: "fieldLinked" };
 
 const pref = (k, v) => {
   try {
@@ -47,6 +47,7 @@ const ui = {
 
 // Helpers
 
+const FIELD_BOX = '<rect x="1.5" y="5" width="16" height="14" rx="3" fill="currentColor"/><path d="M21 4.5v15"/><path d="M19.5 4.5h3"/><path d="M19.5 19.5h3"/>';
 const P = {
   refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.9L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 3.9L20 15"/><path d="M20 20v-5h-5"/>',
   power: '<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>',
@@ -55,7 +56,7 @@ const P = {
   split: '<path d="M12 20v-6"/><path d="M12 14 6 6"/><path d="m12 14 6-8"/><path d="M6 10V6h4"/><path d="M18 10V6h-4"/>',
   folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  dcheck: '<path d="m2.5 12.5 4.5 4.5 9.5-9.5"/><path d="m12 16.5.5.5 9.5-9.5"/>',
+  upload: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5 3.8 3.8 0 0 1-.3 7.5"/><path d="M12 20.5v-8"/><path d="m9 15 3-3 3 3"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   out: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   trash: '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.5h5v2"/><path d="M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12"/>',
@@ -66,10 +67,11 @@ const P = {
   skip: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
   join: '<path d="M8 20v-5l4-4 4 4v5"/><path d="M12 11V4"/><path d="M8.5 7.5 12 4l3.5 3.5"/>',
   note: '<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/><path d="M9 12h7"/><path d="M9 15.5h7"/>',
-  text: '<path d="M5 6.5h14"/><path d="M12 6.5v12"/>',
-  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
-  toggle: '<rect x="3.5" y="7.5" width="17" height="9" rx="4.5"/><circle cx="15.5" cy="12" r="2.2"/>',
-  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  // Custom fields: a filled field box with a text cursor, the type drawn inside.
+  fieldText: `${FIELD_BOX}<g class="ink"><path d="M5.5 9.2V8.5h8v.7"/><path d="M9.5 8.5v7"/><path d="M8 15.5h3"/></g>`,
+  fieldHidden: `${FIELD_BOX}<g class="ink-fill"><circle cx="5.8" cy="12" r="1.5"/><circle cx="9.5" cy="12" r="1.5"/><circle cx="13.2" cy="12" r="1.5"/></g>`,
+  fieldCheckbox: `${FIELD_BOX}<g class="ink"><path d="m5.8 12.2 2.6 2.6 4.9-5.3"/></g>`,
+  fieldLinked: `${FIELD_BOX}<g class="ink"><path d="M8.4 13.9 7.3 15a1.8 1.8 0 0 1-2.6-2.6l1.8-1.8a1.8 1.8 0 0 1 2.6 0"/><path d="M10.6 10.1l1.1-1.1a1.8 1.8 0 0 1 2.6 2.6l-1.8 1.8a1.8 1.8 0 0 1-2.6 0"/></g>`,
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5"/><path d="m16 7 2.5 2.5"/><path d="m14 9 2 2"/>',
   warn: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
@@ -81,7 +83,7 @@ const P = {
 const SVG = "http://www.w3.org/2000/svg";
 function icon(name, cls = "") {
   const s = document.createElementNS(SVG, "svg");
-  s.setAttribute("class", `ico ${cls}`.trim());
+  s.setAttribute("class", `ico ${name.startsWith("field") ? "field " : ""}${cls}`.trim());
   s.setAttribute("viewBox", "0 0 24 24");
   s.setAttribute("aria-hidden", "true");
   s.innerHTML = P[name]; // static markup, never vault data
@@ -566,7 +568,7 @@ const COLS = {
   name: { label: "Login", min: 140, max: 280 }, user: { label: "Username", min: 110, max: 280 },
   uri: { label: "Web address", min: 170, max: 340 }, pw: { label: "Password", min: 110, max: 280 },
   totp: { label: "TOTP", min: 110, max: 280 }, folder: { label: "Folder", min: 80, max: 190 },
-  notes: { label: "Notes", min: 100, max: 170 }, fields: { label: "Fields", min: 80, max: 240 },
+  notes: { label: "Notes", min: 100, max: 170 }, fields: { label: "Fields", min: 80, max: 420 },
   atts: { label: "Attachments", min: 110, max: 240 },
 };
 
@@ -579,6 +581,15 @@ function columns(g) {
   if (items.some((i) => i.fields.length)) cols.push("fields");
   if (items.some((i) => i.attachments || i.passkeys)) cols.push("atts");
   return cols;
+}
+
+// One swatch for several colors: equal slices, split "/" for two, "Y" for three, "X" for four.
+function pie(colors) {
+  if (!Array.isArray(colors)) return colors;
+  if (colors.length === 1) return colors[0];
+  const step = 360 / colors.length;
+  const stops = colors.map((c, n) => `${c} ${n * step}deg ${(n + 1) * step}deg`).join(", ");
+  return `conic-gradient(from ${colors.length % 2 ? 0 : 45}deg, ${stops})`;
 }
 
 function palette(keys) {
@@ -677,7 +688,7 @@ function renderGroup(g) {
     return [s, it.uris.length > 1 ? h("em", { class: "same" }, `+${it.uris.length - 1}`) : null];
   }
   const folderNode = (f) => h("span", { class: `tagf${folderSame ? " same" : ""}` }, icon("folder"), f);
-  const swatch = (c) => { const i = h("i", { class: "sw" }); if (c) i.style.background = c; else i.hidden = true; return i; };
+  const swatch = (c) => { const i = h("i", { class: "sw" }); if (c) i.style.background = pie(c); else i.hidden = true; return i; };
   function previewButton(key, ic, label, color, open, title) {
     const b = h("button", { class: "att", title, "data-pk": key },
       swatch(color), icon(ic), label ? h("small", {}, label) : null);
@@ -694,8 +705,9 @@ function renderGroup(g) {
   function notesButton(ids, owner) {
     ids = ids.filter((i) => g.notesLabels[i]);
     if (!ids.length) return null;
-    return previewButton(`n:${owner}`, "note", ids.length > 1 ? "merged" : plural(item(ids[0]).notesLines || 1, "line"),
-      ids.length === 1 ? colors.notes.get(g.notesLabels[ids[0]]) : null,
+    const lines = ids.reduce((n, i) => n + (item(i).notesLines || 1), 0);
+    return previewButton(`n:${owner}`, "note", plural(lines, "line"),
+      [...new Set(ids.map((i) => colors.notes.get(g.notesLabels[i])))],
       { kind: "notes", ids, title: ids.length > 1 ? "Merged notes" : "Note", sub: ids.length > 1 ? `${ids.length} notes` : item(ids[0]).name },
       null);
   }
@@ -707,7 +719,7 @@ function renderGroup(g) {
         const label = (g.fieldLabels[id] || [])[n];
         if (seen.has(label)) return;
         seen.add(label);
-        out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "text", f.name, colors.fields.get(label),
+        out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "fieldText", f.name, colors.fields.get(label),
           { kind: "field", id, index: n, title: f.name, sub: `custom field · ${item(id).name}` }, f.name));
       });
     }
@@ -864,7 +876,7 @@ function renderGroup(g) {
         const uris = resultUris(g, m);
         const hosts = [...new Set(uris.map((u) => { const p = uriParts(u); return p.sub + p.base; }))];
         const from = new Set((m.urisFrom || m.include).flatMap((i) => item(i).uris.map((u) => u.uri))).size;
-        const note = from > uris.length ? `${from} addresses in the logins, one kept per domain` : null;
+        const note = from > uris.length ? `${from} addresses in the logins, merged by domain into ${uris.length}` : null;
         head.append(h("div", { class: "c flex uri" }, h("span", { class: "cell-txt", "data-full": uris.length > 1 || note ? uris.join("\n") : null, "data-note": note }, hosts[0] || ""),
           uris.length > 1 ? h("em", { class: "same" }, `+${uris.length - 1}`) : null));
       } else if (c === "pw") head.append(h("div", { class: "c flex pwc" }, chip("password", m.passwordFrom)));
@@ -932,7 +944,7 @@ async function loadPreview() {
 function renderPreview() {
   const p = ui.preview;
   if (!p) return null;
-  const ic = p.kind === "notes" ? "note" : p.kind === "field" ? "lock" : "clip";
+  const ic = p.kind === "notes" ? "note" : p.kind === "field" ? FIELD_ICON[item(p.id).fields[p.index]?.type] || "fieldText" : "clip";
   let body;
   if (p.kind === "attachment") body = h("p", { class: "small" }, "Attachments are not opened here: bw would have to write the file to disk.");
   else body = p.body === undefined ? h("p", { class: "small" }, "Reading from the vault…") : h("pre", {}, p.body || "(empty)");
@@ -1329,7 +1341,7 @@ function renderLogins() {
       h("span", { class: "spacer" }),
       h("span", { class: "small" }, `${picked.length} selected`),
       h("button", {
-        class: "abtn", disabled: picked.length < 2, title: "For logins the rule did not group",
+        class: "abtn", disabled: picked.length < 2, title: "For logins not grouped for you",
         onclick: async () => {
           try {
             const res = await api("/api/group/create", { items: picked });
