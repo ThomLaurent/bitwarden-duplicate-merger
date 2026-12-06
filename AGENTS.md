@@ -78,5 +78,6 @@ Refresh the Public Suffix List: download https://publicsuffix.org/list/public_su
 - English everywhere (code, comments, UI, docs). Translated READMEs: `docs/translations/README.<lang>.md`, keep them in sync with `README.md` when its content changes.
 - Comments only where a reader of the code needs them.
 - Any behavior change: update `docs/USAGE.md` and add or adjust a test in `tests/test_flow.py`.
+- Merge a feature branch into `main` with `git merge --no-ff` (message `Merge branch '<name>'`), never a fast-forward, so the history shows which branch brought what.
 - Work left for later goes in a GitHub issue on this repository, assigned to the maintainer (`ThomLaurent`), not in a TODO in code or docs. No project board for now.
 - Manual testing happens on Windows only. Steps that need macOS or Linux by hand go in their own issue.
