@@ -203,6 +203,18 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(items["st-3"]["name"], "Steam")
         self.assertTrue(items["st-1"].get("deletedDate"))
 
+    def test_password_history_keeps_the_passwords_not_kept(self):
+        s = self.session()
+        steam = self.by_domain(s)["steampowered.com"]
+        merge = {"include": ["st-1", "st-2", "st-3"], "name": "Steam", "urisFrom": ["st-1"], "usernameFrom": "st-2",
+                 "passwordFrom": "st-2", "totpFrom": None, "notesFrom": [], "folderFrom": "st-1",
+                 "fieldsFrom": [], "attachmentsFrom": "st-1"}
+        s.update_group(steam["id"], {"merges": [merge], "trash": []}, "validated")
+        self.apply(s, [steam["id"]])
+        kept = self.vault_items()["st-1"]
+        self.assertEqual(kept["login"]["password"], "demo-pw-steam-new")
+        self.assertEqual([h["password"] for h in kept["passwordHistory"]], ["demo-pw-steam-old", "demo-pw-steam-2024"])
+
     def test_attachment_size_without_size_name(self):
         from bwdedupe.vault import size_name
         self.assertEqual(size_name("1000"), "1000 Bytes")

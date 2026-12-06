@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import secrets
 from collections import Counter, defaultdict
+from datetime import datetime, timezone
 
 from .vault import URI_MATCH_DOMAIN, Login
 
@@ -221,7 +222,26 @@ def build_payload(decision: dict, items: dict[str, Login]) -> dict:
     elif not payload.get("folderId"):
         payload["folderId"] = next((m.raw.get("folderId") for m in members if m.raw.get("folderId")), None)
     payload["reprompt"] = max(int(m.raw.get("reprompt") or 0) for m in members)
+    payload["passwordHistory"] = merged_history(members, login["password"])
     return payload
+
+
+def merged_history(members: list[Login], password: str | None, now: str | None = None) -> list[dict] | None:
+    """Password history of the merged login: the passwords not kept and every login's history, newest first."""
+    now = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    entries = []
+    for m in members:
+        if m.password:
+            entries.append((now, m.password))
+        for h in m.raw.get("passwordHistory") or []:
+            if h.get("password"):
+                entries.append((h.get("lastUsedDate") or "", h["password"]))
+    seen, history = {password}, []
+    for date, value in sorted(entries, key=lambda e: e[0], reverse=True):
+        if value not in seen:
+            seen.add(value)
+            history.append({"lastUsedDate": date, "password": value})
+    return history or None
 
 
 def validate(decision: dict, group: dict) -> str | None:

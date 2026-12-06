@@ -77,7 +77,7 @@ Each group lists its logins in a table, newest first. Logins outside any merge a
 - **Undo** (or `Ctrl+Z`) reverts the last change to the group.
 - The sun and moon button switches between the light and dark themes.
 
-The tool edits one login per merge and sends the others to the trash. It edits the login with a passkey if there is one (attachments then stay on it), otherwise the login whose attachments you keep, otherwise the most recently modified. Favorite and master password re-prompt are merged automatically.
+The tool edits one login per merge and sends the others to the trash. It edits the login with a passkey if there is one (attachments then stay on it), otherwise the login whose attachments you keep, otherwise the most recently modified. Favorite and master password re-prompt are merged automatically. So is the password history: the merged login's history gets the passwords not kept and the history of every login, newest first.
 
 Other actions:
 - **All logins** tab: select logins to group them by hand (for example `amazon.fr` and `amazon.com`), or rename them after their domain.
