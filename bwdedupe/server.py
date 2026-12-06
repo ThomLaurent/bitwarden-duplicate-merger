@@ -196,8 +196,7 @@ class App:
                     if code:
                         # bw takes the code of a new device check only at its own prompt.
                         self.auth_need = "terminal"
-                        raise SessionError("Bitwarden emailed you a code to confirm this device. "
-                                           "The Bitwarden CLI only takes it in a terminal: log in in a terminal this once") from None
+                        raise SessionError("") from None
                     self.auth_need = "code"
                     raise SessionError("") from None
                 raise
@@ -212,12 +211,15 @@ class App:
 
     # Or in a terminal window: bw reads the master password there, this tool never sees it.
 
-    def request_unlock(self) -> None:
+    def request_unlock(self, email: str = "", password: str = "") -> None:
+        """With the email and password the page took, the terminal window only asks for the new device code."""
         self.unlock_token = secrets.token_urlsafe(24)
         self.unlock_error = ""
+        if self.auth_need != "terminal":
+            email = password = ""
         try:
             address = self.unlock_listener()
-            unlock.open_helper_window(self.exe, address, self.listener_key.hex(), self.unlock_token)
+            unlock.open_helper_window(self.exe, address, self.listener_key.hex(), self.unlock_token, email.strip(), password)
         except (BwError, OSError) as err:
             self.unlock_token = None
             self.unlock_error = f"could not open a terminal window ({err})."
@@ -254,6 +256,7 @@ class App:
             return
         try:
             self.open_session(Bw(self.exe, key))
+            self.auth_need = ""
             if not self.session.unlocked:
                 self.unlock_error = "the vault is still locked"
         except (BwError, SessionError) as err:
@@ -300,7 +303,7 @@ class App:
     def post(self, path: str, data: dict):
         s = self.session
         if path == "/api/unlock":
-            self.request_unlock()
+            self.request_unlock(str(data.get("email", "")), str(data.get("password", "")))
         elif path == "/api/auth":
             self.authenticate(str(data.get("email", "")), str(data.get("password", "")),
                               str(data.get("method", "")), str(data.get("code", "")))

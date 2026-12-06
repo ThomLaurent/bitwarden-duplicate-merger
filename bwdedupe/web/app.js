@@ -64,6 +64,9 @@ const P = {
   grip: '<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g>',
   down: '<path d="M12 5v14"/><path d="m6.5 13.5 5.5 5.5 5.5-5.5"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  login: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3.5 12H14"/><path d="m10 8 4 4-4 4"/>',
+  unlock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.7-1.5"/>',
+  terminal: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m7 9.5 3 2.5-3 2.5"/><path d="M12.5 15H17"/>',
   eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20 20 4"/>',
   download: '<path d="M12 3.5v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4.5 14.5v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5"/>',
@@ -257,8 +260,8 @@ function renderSetup() {
         h("a", { class: "link", onclick: () => { ui.changeServer = !ui.changeServer; ui.setupKey = ""; render(); } }, ui.changeServer ? "Keep it" : "Change")),
       !loggedIn && ui.changeServer ? renderServerChoice(busy) : null,
       h("div", { class: "seg", role: "tablist" },
-        h("button", { class: how === "page" ? "on" : "", role: "tab", onclick: () => pickHow("page") }, "In this window"),
-        h("button", { class: how === "terminal" ? "on" : "", role: "tab", onclick: () => pickHow("terminal") }, "In a terminal")),
+        h("button", { class: how === "page" ? "on" : "", role: "tab", onclick: () => pickHow("page") }, "Type it here"),
+        h("button", { class: how === "terminal" ? "on" : "", role: "tab", onclick: () => pickHow("terminal") }, icon("terminal"), "Type it in a terminal window")),
       ...(how === "page" ? renderAuthForm(st, loggedIn, busy, back) : renderAuthTerminal(st, loggedIn, busy, back))];
   }
   return h("div", { class: "welcome" }, h("div", { class: "wcard" }, card, status, updateNotice()));
@@ -289,6 +292,11 @@ function renderAuthForm(st, loggedIn, busy, back) {
   const eye = h("button", { type: "button", class: "ibtn bare", title: a.show ? "Hide" : "Show", "aria-label": a.show ? "Hide the password" : "Show the password",
     onclick: () => { a.show = !a.show; pw.type = a.show ? "text" : "password"; eye.replaceChildren(icon(a.show ? "eyeoff" : "eye")); } },
   icon(a.show ? "eyeoff" : "eye"));
+  const toTerminal = async () => {
+    try { await api("/api/unlock", { email: a.email, password: a.password }); } catch (err) { toast(err.message); }
+    ui.setupKey = "";
+    load();
+  };
   const restart = () => { api("/api/auth/cancel", {}).catch(() => {}).then(() => { a.method = ""; a.code = ""; ui.setupKey = ""; load(); }); };
   return [
     h("form", { class: "authf", onsubmit: (e) => { e.preventDefault(); if (!busy) send(); } },
@@ -297,17 +305,26 @@ function renderAuthForm(st, loggedIn, busy, back) {
       h("span", { class: "pw" }, pw, eye),
       need === "method" ? h("div", { class: "methods" }, h("span", {}, "Two-step login with:"),
         ...TWO_FACTOR.map(([m, label]) => h("button", { type: "button", class: "abtn ghost", disabled: busy, onclick: () => send({ method: m }) }, label))) : null,
+      need === "terminal" ? h("p", { class: "note info" }, "Bitwarden emailed you a code to confirm this new device. "
+        + "The Bitwarden CLI only takes that code in its own window: a terminal window opens, with your email and password already given, "
+        + "and asks for the code only.") : null,
+      need === "terminal" && st.unlockPending ? h("p", { class: "note info" }, "Waiting for the terminal window...") : null,
       need === "code" ? h("label", { class: "code" },
         { "0": "Code from your authenticator app:", "1": "Code from the email Bitwarden just sent:", "3": "Touch your YubiKey:" }[a.method]
           || "Two-step login code, from your authenticator app or the email Bitwarden just sent:",
         h("input", { value: a.code, autocomplete: "one-time-code", inputmode: a.method === "3" ? null : "numeric",
           "aria-label": "Two-step login code", disabled: busy, oninput: bind("code"), autofocus: true })) : null,
       h("div", { class: "mrow" }, need ? h("button", { type: "button", class: "abtn ghost", disabled: busy, onclick: restart }, "Start again") : back,
-        need === "method" ? null : h("button", { type: "submit", class: "abtn main", disabled: busy }, icon("lock"),
-          need === "code" ? "Continue" : loggedIn ? "Unlock" : "Log in"))),
+        need === "method" ? null : need === "terminal"
+          ? h("button", { type: "button", class: "abtn main", disabled: busy, onclick: toTerminal }, icon("terminal"),
+            st.unlockPending ? "Open the window again" : "Enter the code in a terminal")
+          : h("button", { type: "submit", class: "abtn main", disabled: busy }, icon(loggedIn ? "unlock" : "login"),
+            need === "code" ? "Continue" : loggedIn ? "Unlock" : "Log in"))),
     h("p", { class: "small" }, "Your master password goes from this window to the official Bitwarden CLI, through its environment. "
       + "It stays in memory, is never written to disk or put on a command line, and is forgotten once the vault is open. "
-      + "To keep it away from this tool, choose In a terminal.")];
+      + "To keep it away from this tool, type it in a terminal window instead.",
+      document.documentElement.hasAttribute("data-window") ? null
+        : " In a web browser, extensions allowed on this page can read what you type here: prefer this tool's own window, or a terminal window.")];
 }
 
 function renderAuthTerminal(st, loggedIn, busy, back) {
@@ -321,7 +338,7 @@ function renderAuthTerminal(st, loggedIn, busy, back) {
     st.unlockPending ? h("p", { class: "note info" }, "Waiting for the terminal window...") : null,
     h("div", { class: "mrow" }, back,
       h("button", { class: "abtn main", disabled: busy, autofocus: true, onclick: open },
-        icon("lock"), st.unlockPending ? "Open the window again" : loggedIn ? "Unlock in a terminal" : "Log in in a terminal"))];
+        icon("terminal"), st.unlockPending ? "Open the window again" : loggedIn ? "Unlock in a terminal" : "Log in in a terminal"))];
 }
 
 function renderServerChoice(busy) {

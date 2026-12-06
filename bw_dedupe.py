@@ -38,6 +38,7 @@ def main() -> int:
     parser.add_argument("--demo", action="store_true",
                         help="try the tool on a made-up vault, without bw or a Bitwarden account")
     parser.add_argument("--unlock-helper", nargs=3, metavar=("ADDRESS", "KEY", "TOKEN"), help=argparse.SUPPRESS)
+    parser.add_argument("--login-email", default="", help=argparse.SUPPRESS)
     parser.add_argument("--check-window", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
@@ -46,7 +47,7 @@ def main() -> int:
 
     if args.unlock_helper:
         exe = bwcli.resolve(args.bw)
-        return unlock.run_helper(exe, *args.unlock_helper) if exe else 2
+        return unlock.run_helper(exe, *args.unlock_helper, args.login_email) if exe else 2
 
     demo_folder: list[Path] = []
 

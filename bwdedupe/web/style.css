@@ -360,7 +360,8 @@ code { font-family: var(--mono); font-size: 12px; }
 .srv { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
 .srv b { color: var(--fg); font-weight: 500; }
 .seg { display: inline-flex; justify-self: start; padding: 3px; gap: 3px; border-radius: 9px; background: var(--line); }
-.seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+.seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+.seg .ico { width: 16px; height: 16px; }
 .seg button.on { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
 .authf { display: grid; gap: 10px; }
 .authf input { height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; min-width: 0; }

@@ -275,7 +275,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual((app.step, app.setup_view()["email"]), ("vault", "jane@test"))
         with mock.patch.object(unlock, "open_helper_window") as window:
             app.request_unlock()
-        address, key, token = window.call_args.args[1:]
+        address, key, token = window.call_args.args[1:4]
         self.assertTrue(app.setup_view()["unlockPending"])
         app.receive_session(token, "")
         self.assertEqual(app.unlock_error, "unlock cancelled or failed")
@@ -340,8 +340,16 @@ class FlowTest(unittest.TestCase):
             app.authenticate("jane@test", "master", "", "123456")
             self.wait(app)
         self.assertEqual(app.auth_need, "terminal")
-        self.assertIn("terminal", app.error)
+        # The terminal window gets the email and password the page took, so bw only asks for the device code.
+        with mock.patch.object(unlock, "open_helper_window") as window:
+            app.request_unlock("jane@test", "master")
+        self.assertEqual(window.call_args.args[4:], ("jane@test", "master"))
+        with mock.patch.dict(os.environ, {"FAKE_LOGGED_OUT": "1", vault.PASSWORD_ENV: "master"}):
+            self.assertEqual(unlock.prompt_session(str(self.bw_exe), "jane@test"), "fake-session")
         app.choose("back")
+        with mock.patch.object(unlock, "open_helper_window") as window:
+            app.request_unlock("jane@test", "master")
+        self.assertEqual(window.call_args.args[4:], ("", ""))
         self.assertEqual(app.setup_view()["authNeed"], "")
 
     def test_window_bridge(self):

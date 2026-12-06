@@ -38,7 +38,7 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 
 ## Guarantees
 
-- **Your master password stays in memory.** Type it in the page, which hands it to the official Bitwarden CLI through its environment, never to disk or a command line. Or keep it away from the tool entirely: type it in a terminal window where only the CLI reads it. Either way, the tool keeps the session key `bw` returns in memory only.
+- **Your master password stays in memory.** Type it in the page, which hands it to the official Bitwarden CLI through its environment, never to disk or a command line. Or keep it away from the tool entirely: type it in a terminal window where only the CLI reads it, as safe as using `bw` yourself. Either way, the tool keeps the session key `bw` returns in memory only.
 - **Secrets are never written to disk or logged.** Passwords, TOTP keys, field values and notes are compared in memory. The page shows one only when you click "show".
 - **Nothing changes without your validation**, and only the groups you validated are applied.
 - **No stale plan.** Right before each group is applied, the tool checks with Bitwarden that none of its items changed since your review. Changed groups are skipped and reported.

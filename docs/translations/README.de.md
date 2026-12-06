@@ -35,7 +35,7 @@ Dieses Tool gruppiert die Duplikate, schlägt für jede Gruppe eine Zusammenfüh
 
 ## Garantien
 
-- **Dein Master-Passwort bleibt im Speicher.** Tippe es in die Seite, die es über ihre Umgebung an die offizielle Bitwarden-CLI weitergibt, nie auf die Festplatte oder in eine Kommandozeile. Oder halte es ganz vom Tool fern: Tippe es in ein Terminal-Fenster, in dem nur die CLI es liest. In beiden Fällen behält das Tool den Sitzungsschlüssel, den `bw` zurückgibt, nur im Speicher.
+- **Dein Master-Passwort bleibt im Speicher.** Tippe es in die Seite, die es über ihre Umgebung an die offizielle Bitwarden-CLI weitergibt, nie auf die Festplatte oder in eine Kommandozeile. Oder halte es ganz vom Tool fern: Tippe es in ein Terminal-Fenster, in dem nur die CLI es liest, so sicher wie `bw` selbst zu benutzen. In beiden Fällen behält das Tool den Sitzungsschlüssel, den `bw` zurückgibt, nur im Speicher.
 - **Keine Geheimnisse auf der Festplatte oder in Logs.** Passwörter, TOTP-Schlüssel, Felder und Notizen werden im Speicher verglichen. Die Seite zeigt einen Wert nur, wenn du auf "show" klickst.
 - **Nichts ändert sich ohne deine Bestätigung**, und nur bestätigte Gruppen werden angewendet.
 - **Kein veralteter Plan.** Direkt vor jeder Gruppe prüft das Tool bei Bitwarden, dass sich seit deiner Prüfung nichts geändert hat. Sonst wird die Gruppe übersprungen und gemeldet.

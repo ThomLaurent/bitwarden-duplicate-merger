@@ -35,7 +35,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 
 ## Garanties
 
-- **Ton mot de passe maître reste en mémoire.** Tape-le dans la page, qui le passe à la CLI Bitwarden officielle par son environnement, jamais sur le disque ni sur une ligne de commande. Ou garde-le complètement hors de l'outil : tape-le dans une fenêtre de terminal où seule la CLI le lit. Dans les deux cas, l'outil garde la clé de session renvoyée par `bw` en mémoire seulement.
+- **Ton mot de passe maître reste en mémoire.** Tape-le dans la page, qui le passe à la CLI Bitwarden officielle par son environnement, jamais sur le disque ni sur une ligne de commande. Ou garde-le complètement hors de l'outil : tape-le dans une fenêtre de terminal où seule la CLI le lit, aussi sûr que d'utiliser `bw` toi-même. Dans les deux cas, l'outil garde la clé de session renvoyée par `bw` en mémoire seulement.
 - **Aucun secret n'est écrit sur disque ni journalisé.** Mots de passe, clés TOTP, champs et notes sont comparés en mémoire. La page n'en affiche un que si tu cliques sur « show ».
 - **Rien ne change sans ta validation**, et seuls les groupes validés sont appliqués.
 - **Pas de plan périmé.** Juste avant chaque groupe, l'outil vérifie auprès de Bitwarden qu'aucun élément n'a changé depuis ta revue. Sinon le groupe est sauté et signalé.
