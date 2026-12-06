@@ -62,6 +62,7 @@ const P = {
   trash: '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.5h5v2"/><path d="M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12"/>',
   grip: '<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g>',
   down: '<path d="M12 5v14"/><path d="m6.5 13.5 5.5 5.5 5.5-5.5"/>',
+  download: '<path d="M12 3.5v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4.5 14.5v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5"/>',
   clip: '<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   skip: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
@@ -239,7 +240,7 @@ function renderSetup() {
       h("p", {}, "This tool works through bw, the official Bitwarden command-line tool, which is not on this computer. "
         + "It can download it from Bitwarden's releases on GitHub and check its SHA-256 before saving it."),
       h("div", { class: "mrow" }, back,
-        h("button", { class: "abtn main", disabled: busy, onclick: () => setup("download", {}) }, icon("down"), "Download bw"))];
+        h("button", { class: "abtn main", disabled: busy, onclick: () => setup("download", {}) }, icon("download"), "Download bw"))];
   } else {
     const loggedIn = st.email;
     const server = (st.server || "https://vault.bitwarden.com").replace(/^https?:\/\//, "");
