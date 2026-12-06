@@ -26,6 +26,14 @@ from .state import Session, SessionError
 from .vault import Bw, BwError
 
 WEB_DIR = Path(__file__).with_name("web")
+# The page's script, in parts read in this order. They share one module scope, so the order matters
+# only for code that runs at load.
+SCRIPTS = ("core", "setup", "review", "group", "rows", "grid", "apply", "views", "events")
+
+
+def script() -> str:
+    """The page's script, app.js: the parts in web/js put end to end, without any build step."""
+    return "\n".join((WEB_DIR / "js" / f"{name}.js").read_text(encoding="utf-8") for name in SCRIPTS)
 
 
 SERVERS = {"com": "https://vault.bitwarden.com", "eu": "https://vault.bitwarden.eu"}
@@ -436,6 +444,8 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def static(self, path: str) -> None:
         name = "index.html" if path in ("/", "") else path.lstrip("/")
+        if name == "app.js":
+            return self.send(200, script().encode("utf-8"), "text/javascript; charset=utf-8")
         target = (WEB_DIR / name).resolve()
         if WEB_DIR.resolve() not in target.parents or not target.is_file():
             return self.fail(HTTPStatus.NOT_FOUND, "not found")

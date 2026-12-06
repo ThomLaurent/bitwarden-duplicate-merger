@@ -23,7 +23,7 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 | `bwdedupe/report.py` | Final HTML report of a run. |
 | `bwdedupe/server.py` | JSON API used by the UI (`App.handle`), start steps (demo or vault, bw download, server), and the HTTP server on 127.0.0.1 with token auth for the browser. |
 | `bwdedupe/unlock.py` | Login or unlock in a terminal window, where `bw` reads the master password, then sends the session key back over `multiprocessing.connection` (named pipe or Unix socket, authenticated). |
-| `bwdedupe/web/` | UI: vanilla JS (`app.js`), no build step, no external resource. |
+| `bwdedupe/web/` | UI: vanilla JS, no build step, no external resource. The script is split by screen in `web/js/`; `server.script()` puts the parts end to end, in the order of `server.SCRIPTS`, as one module served as `app.js` (inline in the window). A new part goes in that list. |
 | `tests/` | `unittest` suite, `fake_bw.py` (stand-in CLI over a JSON file), `demo_vault.py` (writes the demo vault to a file). |
 | `docs/translations/` | Translated READMEs. |
 | `tools/screenshots.cjs` | Regenerates `docs/screenshots/` with Playwright. |

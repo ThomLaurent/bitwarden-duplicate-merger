@@ -255,8 +255,18 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(status("/api/state", {"X-Token": app.token, "Host": f"evil.test:{app.port}"}), 403)
         self.assertEqual(status("/unlock-callback", data=b'{"token":"guess","session":"x"}', headers={"X-Token": app.token}), 404)
         self.assertEqual(status("/../bwdedupe/state.py"), 404)
+        with urllib.request.urlopen(base + "/app.js") as res:
+            self.assertEqual(res.read().decode("utf-8"), server.script())
         app.httpd.shutdown()
         app.httpd.server_close()
+
+    def test_page_script_is_every_part_in_order(self):
+        parts = sorted(p.stem for p in (server.WEB_DIR / "js").glob("*.js"))
+        self.assertEqual(sorted(server.SCRIPTS), parts)
+        script = server.script()
+        self.assertTrue(script.startswith("// UI of the duplicate merger."))
+        self.assertIn("function renderGroup(", script)
+        self.assertIn(script, window.page())
 
 
     def setup_app(self):

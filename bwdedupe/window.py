@@ -34,10 +34,10 @@ def check() -> bool:
 
 def page() -> str:
     """index.html with its stylesheet and script inline, marked for the bridge."""
-    from .server import WEB_DIR
+    from .server import WEB_DIR, script
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     css = (WEB_DIR / "style.css").read_text(encoding="utf-8")
-    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    js = script()
     return (html.replace('<html lang="en">', '<html lang="en" data-window>')
             .replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
             .replace('<script type="module" src="app.js"></script>', f'<script type="module">{js}</script>'))
