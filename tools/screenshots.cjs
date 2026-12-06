@@ -29,7 +29,7 @@ await shot("review-conflict");
 await page.click(".foot .valid");
 
 for (const name of ["amazon.fr", "github.com", "dropbox.com"]) {
-  await page.click('.filters button[title="All"]');
+  await page.click('.side .filters .f-all');
   await group(name);
   await page.click(".foot .valid");
   await page.waitForTimeout(300);
@@ -42,7 +42,7 @@ await page.click('button:has-text("Open the report")');
 await page.waitForSelector("iframe.report");
 // The report file as users get it outside the tool, not framed in the window.
 const report = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, colorScheme: "light" });
-await report.setContent(await page.evaluate(() => ui.report.html));
+await report.setContent(await page.locator("iframe.report").getAttribute("srcdoc"));
 await report.screenshot({ path: `${out}/report.png` });
 await browser.close();
 })();
