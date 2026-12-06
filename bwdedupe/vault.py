@@ -151,6 +151,9 @@ def personal_logins(items: list[dict]) -> dict[str, Login]:
     }
 
 
+PASSWORD_ENV = "BWDEDUPE_MASTER_PASSWORD"
+
+
 class BwError(RuntimeError):
     pass
 
@@ -163,13 +166,17 @@ class Bw:
     def env(self) -> dict[str, str]:
         # The session key goes through the environment, never the command line.
         env = dict(os.environ)
+        env.pop(PASSWORD_ENV, None)
         if self.session:
             env["BW_SESSION"] = self.session
         return env
 
-    def run(self, *args: str, stdin: str | None = None) -> str:
+    def run(self, *args: str, stdin: str | None = None, password: str | None = None) -> str:
+        env = self.env()
+        if password is not None:
+            env[PASSWORD_ENV] = password
         proc = subprocess.run([self.exe, "--nointeraction", *args], input=stdin, capture_output=True,
-                              text=True, encoding="utf-8", env=self.env(),
+                              text=True, encoding="utf-8", env=env,
                               creationflags=NO_WINDOW)
         if proc.returncode != 0:
             # Only the command verb and bw's own error are reported, never the payload.
@@ -181,6 +188,19 @@ class Bw:
 
     def lock(self) -> None:
         self.run("lock")
+
+    def unlock(self, password: str) -> str:
+        """Session key; the master password reaches bw through its environment only."""
+        return self.run("unlock", "--passwordenv", PASSWORD_ENV, "--raw", password=password).strip()
+
+    def login(self, email: str, password: str, method: int | None = None, code: str = "") -> str:
+        """Session key. Without a code, bw stops at the two-step login and sends the email code if that is the method."""
+        args = ["login", email, "--passwordenv", PASSWORD_ENV, "--raw"]
+        if method is not None:
+            args += ["--method", str(method)]
+        if code:
+            args += ["--code", code]
+        return self.run(*args, password=password).strip()
 
     def sync(self) -> None:
         self.run("sync")

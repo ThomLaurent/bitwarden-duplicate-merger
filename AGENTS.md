@@ -23,7 +23,7 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 | `bwdedupe/report.py` | Final HTML report of a run. |
 | `bwdedupe/server.py` | JSON API used by the UI (`App.handle`), start steps (demo or vault, bw download, server), and the HTTP server on 127.0.0.1 with token auth for the browser. |
 | `bwdedupe/unlock.py` | Login or unlock in a terminal window, where `bw` reads the master password, then sends the session key back over `multiprocessing.connection` (named pipe or Unix socket, authenticated). |
-| `bwdedupe/web/` | UI: vanilla JS (`app.js`), no build step, no external resource. |
+| `bwdedupe/web/` | UI: vanilla JS, no build step, no external resource. The script is split by screen in `web/js/`; `server.script()` puts the parts end to end, in the order of `server.SCRIPTS`, as one module served as `app.js` (inline in the window). A new part goes in that list. |
 | `tests/` | `unittest` suite, `fake_bw.py` (stand-in CLI over a JSON file), `demo_vault.py` (writes the demo vault to a file). |
 | `docs/translations/` | Translated READMEs. |
 | `tools/screenshots.cjs` | Regenerates `docs/screenshots/` with Playwright. |
@@ -42,7 +42,7 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 
 ## Invariants (do not break)
 
-1. No secret (master password, password, TOTP, field value, note content, passkey, session key) is written to disk, logged, printed, or put on a command line. The master password is typed in a terminal window and read by `bw` only (`unlock.py`); the tool never receives it, only the session key. The work file and reports hold ids, names, usernames, URIs, dates and decisions only. `/api/secret` is the only way the UI reads a secret, on explicit click. Attachments are never opened (`bw` would write them to disk).
+1. No secret (master password, password, TOTP, field value, note content, passkey, session key) is written to disk, logged, printed, or put on a command line. The master password is typed either in the page, then handed to `bw` through `--passwordenv` (the variable is set for that `bw` process only and the tool keeps no reference once the vault is open), or in a terminal window where `bw` alone reads it (`unlock.py`) and the tool only gets the session key back: that mode must stay exactly as safe as using `bw` by hand. The one bridge between them: when `bw` needs a new device code, which it takes at its own prompt only, the page's email and password go to the terminal window through its environment. The work file and reports hold ids, names, usernames, URIs, dates and decisions only. `/api/secret` is the only way the UI reads a secret, on explicit click. Attachments are never opened (`bw` would write them to disk).
 2. Payloads go to `bw edit` as base64 on stdin. The session key goes to `bw` through the `BW_SESSION` environment variable.
 3. Before applying a group, compare each item's `revisionDate` with `group["revisions"]`. Any difference: skip the group, mark it `stale`.
 4. Edit the kept item first; delete (trash) the others only if the edit succeeded and kept passkeys survived.

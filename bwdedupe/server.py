@@ -26,9 +26,19 @@ from .state import Session, SessionError
 from .vault import Bw, BwError
 
 WEB_DIR = Path(__file__).with_name("web")
+# The page's script, in parts read in this order. They share one module scope, so the order matters
+# only for code that runs at load.
+SCRIPTS = ("core", "setup", "review", "group", "rows", "grid", "apply", "views", "events")
+
+
+def script() -> str:
+    """The page's script, app.js: the parts in web/js put end to end, without any build step."""
+    return "\n".join((WEB_DIR / "js" / f"{name}.js").read_text(encoding="utf-8") for name in SCRIPTS)
 
 
 SERVERS = {"com": "https://vault.bitwarden.com", "eu": "https://vault.bitwarden.eu"}
+# Two-step login methods the Bitwarden CLI supports, by bw's provider number.
+TWO_FACTOR_METHODS = {"0": "Authenticator app", "1": "Email", "3": "YubiKey OTP"}
 
 
 class NotFound(Exception):
@@ -47,7 +57,7 @@ class Places:
 
 
 class App:
-    """The web server and the start of a session: demo or own vault, bw download, server, then login or unlock in a terminal."""
+    """The web server and the start of a session: demo or own vault, bw download, server, then login or unlock in the page or a terminal."""
 
     def __init__(self, session: Session | None, exe: str, lock_on_quit: bool, demo: bool = False,
                  places: Callable[[bool], Places] | None = None):
@@ -59,6 +69,7 @@ class App:
         self.token = secrets.token_urlsafe(32)
         self.unlock_token: str | None = None
         self.unlock_error = ""
+        self.auth_need = ""
         self.httpd: ThreadingHTTPServer | None = None
         self.port = 0
         self.lock = threading.Lock()
@@ -93,10 +104,10 @@ class App:
         status = self.bw_status
         return {"step": self.step, "busy": self.busy, "error": self.error,
                 "email": status.get("userEmail") or "", "server": status.get("serverUrl") or "",
-                "unlockPending": bool(self.unlock_token)}
+                "unlockPending": bool(self.unlock_token), "authNeed": self.auth_need}
 
     def choose(self, mode: str) -> None:
-        self.error = ""
+        self.error, self.auth_need = "", ""
         if mode == "demo":
             self.demo = True
             self.exe = ""
@@ -167,14 +178,56 @@ class App:
         if not self.session.unlocked:
             self.read_status()
 
-    # Login and unlock happen in a terminal window: bw reads the master password there, this tool never sees it.
+    # Login and unlock in the page: the master password goes to bw through its environment, in memory only.
 
-    def request_unlock(self) -> None:
+    def authenticate(self, email: str, password: str, method: str = "", code: str = "") -> None:
+        if not password:
+            raise SessionError("type your master password")
+        logged_in = bool(self.bw_status.get("userEmail"))
+        if not logged_in and not email.strip():
+            raise SessionError("type your email")
+        if method and method not in TWO_FACTOR_METHODS:
+            raise SessionError("unknown two-step login method")
+        code = code.strip().replace(" ", "")
+
+        def work() -> None:
+            bw = Bw(self.exe)
+            try:
+                key = bw.unlock(password) if logged_in else bw.login(
+                    email.strip(), password, int(method) if method else None, code)
+            except BwError as err:
+                message = str(err)
+                if "No provider selected" in message:
+                    self.auth_need = "method"
+                    raise SessionError("") from None
+                if "Code is required" in message:
+                    if code:
+                        # bw takes the code of a new device check only at its own prompt.
+                        self.auth_need = "terminal"
+                        raise SessionError("") from None
+                    self.auth_need = "code"
+                    raise SessionError("") from None
+                raise
+            self.auth_need = ""
+            self.open_session(Bw(self.exe, key))
+            if not self.session.unlocked:
+                raise SessionError("the vault is still locked")
+        self.run_busy("Opening the vault..." if logged_in else "Logging in...", work)
+
+    def cancel_auth(self) -> None:
+        self.auth_need, self.error = "", ""
+
+    # Or in a terminal window: bw reads the master password there, this tool never sees it.
+
+    def request_unlock(self, email: str = "", password: str = "") -> None:
+        """With the email and password the page took, the terminal window only asks for the new device code."""
         self.unlock_token = secrets.token_urlsafe(24)
         self.unlock_error = ""
+        if self.auth_need != "terminal":
+            email = password = ""
         try:
             address = self.unlock_listener()
-            unlock.open_helper_window(self.exe, address, self.listener_key.hex(), self.unlock_token)
+            unlock.open_helper_window(self.exe, address, self.listener_key.hex(), self.unlock_token, email.strip(), password)
         except (BwError, OSError) as err:
             self.unlock_token = None
             self.unlock_error = f"could not open a terminal window ({err})."
@@ -211,6 +264,7 @@ class App:
             return
         try:
             self.open_session(Bw(self.exe, key))
+            self.auth_need = ""
             if not self.session.unlocked:
                 self.unlock_error = "the vault is still locked"
         except (BwError, SessionError) as err:
@@ -257,7 +311,12 @@ class App:
     def post(self, path: str, data: dict):
         s = self.session
         if path == "/api/unlock":
-            self.request_unlock()
+            self.request_unlock(str(data.get("email", "")), str(data.get("password", "")))
+        elif path == "/api/auth":
+            self.authenticate(str(data.get("email", "")), str(data.get("password", "")),
+                              str(data.get("method", "")), str(data.get("code", "")))
+        elif path == "/api/auth/cancel":
+            self.cancel_auth()
         elif path == "/api/setup/choose":
             self.choose(str(data.get("mode", "")))
         elif path == "/api/setup/download":
@@ -385,6 +444,8 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def static(self, path: str) -> None:
         name = "index.html" if path in ("/", "") else path.lstrip("/")
+        if name == "app.js":
+            return self.send(200, script().encode("utf-8"), "text/javascript; charset=utf-8")
         target = (WEB_DIR / name).resolve()
         if WEB_DIR.resolve() not in target.parents or not target.is_file():
             return self.fail(HTTPStatus.NOT_FOUND, "not found")

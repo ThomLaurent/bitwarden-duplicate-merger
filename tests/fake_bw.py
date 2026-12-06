@@ -3,7 +3,8 @@
 
 FAKE_VAULT: path of the JSON vault (list of items). The master password is "master",
 the session key "fake-session". FAKE_DROP_PASSKEY=1 makes `edit` lose passkeys.
-FAKE_LOGGED_OUT=1 starts logged out.
+FAKE_LOGGED_OUT=1 starts logged out. FAKE_TWO_FACTOR lists the two-step login methods (0 app, 1 email),
+whose code is "123456". FAKE_NEW_DEVICE=1 asks for a new device code, which bw only takes at its prompt.
 """
 
 import json
@@ -29,10 +30,25 @@ def main(args):
     elif cmd == "config":
         print("Saved setting `config`.")
     elif cmd in ("unlock", "login"):
-        sys.stderr.write("? Master password: [input is hidden] ")
-        sys.stderr.flush()
-        if sys.stdin.readline().strip() != "master":
-            sys.exit("Invalid master password.")
+        opt = lambda name: args[args.index(name) + 1] if name in args else None  # noqa: E731
+        if opt("--passwordenv"):
+            password = os.environ.get(opt("--passwordenv"), "")
+        else:
+            sys.stderr.write("? Master password: [input is hidden] ")
+            sys.stderr.flush()
+            password = sys.stdin.readline().strip()
+        if password != "master":
+            sys.exit("Invalid master password." if cmd == "unlock" else "Username or password is incorrect. Try again.")
+        methods = [m for m in os.environ.get("FAKE_TWO_FACTOR", "").split(",") if m]
+        if cmd == "login" and methods:
+            if opt("--method") is None and len(methods) > 1:
+                sys.exit("Login failed. No provider selected.")
+            if not opt("--code"):
+                sys.exit("Code is required.")
+            if opt("--code") != "123456":
+                sys.exit("Two-step token is invalid. Try again.")
+        elif cmd == "login" and os.environ.get("FAKE_NEW_DEVICE"):
+            sys.exit("Code is required.")
         print(SESSION)
     elif not unlocked:
         sys.exit("Vault is locked.")

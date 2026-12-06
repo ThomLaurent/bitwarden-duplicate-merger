@@ -35,7 +35,7 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 
 ## Garantías
 
-- **La herramienta nunca ve tu contraseña maestra.** La escribes en una ventana de terminal donde solo la CLI oficial de Bitwarden la lee. La herramienta recibe la clave de sesión que devuelve `bw` y solo la conserva en memoria.
+- **Tu contraseña maestra se queda en memoria.** Escríbela en la página, que se la pasa a la CLI oficial de Bitwarden por su entorno, nunca al disco ni a una línea de comandos. O mantenla totalmente fuera de la herramienta: escríbela en una ventana de terminal donde solo la CLI la lee, tan seguro como usar `bw` tú mismo. En ambos casos, la herramienta solo conserva en memoria la clave de sesión que devuelve `bw`.
 - **Ningún secreto se escribe en disco ni en registros.** Contraseñas, claves TOTP, campos y notas se comparan en memoria. La página muestra uno solo si pulsas "show".
 - **Nada cambia sin tu validación**, y solo se aplican los grupos validados.
 - **Ningún plan obsoleto.** Justo antes de cada grupo, la herramienta comprueba con Bitwarden que ningún elemento cambió desde tu revisión. Si cambió, el grupo se omite y se indica.
@@ -55,7 +55,7 @@ Esta herramienta agrupa esos duplicados, propone una fusión para cada grupo, te
 2. Muévelo a una carpeta propia, por ejemplo una nueva carpeta `bw-dedupe` en Documentos. Tus decisiones e informes se guardan a su lado.
 3. Haz doble clic en él. Si Windows muestra «Windows protegió su PC», haz clic en **Más información** y luego en **Ejecutar de todas formas**: el archivo no está firmado.
 4. La herramienta se abre en su propia ventana. Elige **Try it on demo data** para echar un vistazo con una caja fuerte ficticia, o **Use my Bitwarden vault**.
-5. La primera vez, la página ofrece descargar la herramienta oficial de línea de comandos de Bitwarden. Después elige tu servidor (bitwarden.com, bitwarden.eu o el tuyo) e inicia sesión: se abre una ventana de terminal donde Bitwarden pide tu correo, contraseña maestra y código de inicio de sesión en dos pasos.
+5. La primera vez, la página ofrece descargar la herramienta oficial de línea de comandos de Bitwarden. Después elige tu servidor (bitwarden.com, bitwarden.eu o el tuyo) e inicia sesión con tu correo, contraseña maestra y código de inicio de sesión en dos pasos, en la página o, si lo prefieres, en una ventana de terminal.
 
 Para salir, cierra la ventana o usa el botón de apagado arriba a la derecha. Sin el runtime Microsoft Edge WebView2 (incluido en Windows 10 y 11 salvo que se haya quitado), la herramienta se abre en tu navegador y se detiene sola unos minutos después de cerrar la página.
 

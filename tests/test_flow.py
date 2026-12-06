@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import bw_dedupe  # noqa: E402
 import demo_vault  # noqa: E402
-from bwdedupe import bwcli, server, unlock, update, window  # noqa: E402
+from bwdedupe import bwcli, server, unlock, update, vault, window  # noqa: E402
 from bwdedupe.demo import DemoBw  # noqa: E402
 from bwdedupe.state import SessionError  # noqa: E402
 from bwdedupe.psl import registrable_domain  # noqa: E402
@@ -255,8 +255,18 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(status("/api/state", {"X-Token": app.token, "Host": f"evil.test:{app.port}"}), 403)
         self.assertEqual(status("/unlock-callback", data=b'{"token":"guess","session":"x"}', headers={"X-Token": app.token}), 404)
         self.assertEqual(status("/../bwdedupe/state.py"), 404)
+        with urllib.request.urlopen(base + "/app.js") as res:
+            self.assertEqual(res.read().decode("utf-8"), server.script())
         app.httpd.shutdown()
         app.httpd.server_close()
+
+    def test_page_script_is_every_part_in_order(self):
+        parts = sorted(p.stem for p in (server.WEB_DIR / "js").glob("*.js"))
+        self.assertEqual(sorted(server.SCRIPTS), parts)
+        script = server.script()
+        self.assertTrue(script.startswith("// UI of the duplicate merger."))
+        self.assertIn("function renderGroup(", script)
+        self.assertIn(script, window.page())
 
 
     def setup_app(self):
@@ -275,7 +285,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual((app.step, app.setup_view()["email"]), ("vault", "jane@test"))
         with mock.patch.object(unlock, "open_helper_window") as window:
             app.request_unlock()
-        address, key, token = window.call_args.args[1:]
+        address, key, token = window.call_args.args[1:4]
         self.assertTrue(app.setup_view()["unlockPending"])
         app.receive_session(token, "")
         self.assertEqual(app.unlock_error, "unlock cancelled or failed")
@@ -298,6 +308,59 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(app.step, "ready")
         self.assertTrue(app.session.unlocked)
         app.shutdown()
+
+    def test_welcome_unlocks_in_the_page(self):
+        app = self.setup_app()
+        app.choose("vault")
+        app.authenticate("", "wrong")
+        self.wait(app)
+        self.assertEqual(app.error, "Invalid master password.")
+        with mock.patch.dict(os.environ, {vault.PASSWORD_ENV: "leftover"}):
+            self.assertNotIn(vault.PASSWORD_ENV, vault.Bw(str(self.bw_exe)).env())
+        app.authenticate("", "master")
+        self.wait(app)
+        self.assertEqual((app.step, app.error), ("ready", ""))
+        self.assertTrue(app.session.unlocked)
+        app.shutdown()
+
+    def test_welcome_logs_in_with_two_step_code_in_the_page(self):
+        with mock.patch.dict(os.environ, {"FAKE_LOGGED_OUT": "1", "FAKE_TWO_FACTOR": "0,1"}):
+            app = self.setup_app()
+            app.choose("vault")
+            with self.assertRaises(SessionError):
+                app.authenticate("", "master")
+            for args, need in (((), "method"), (("1",), "code"), (("1", "000000"), "code")):
+                app.authenticate("jane@test", "master", *args)
+                self.wait(app)
+                self.assertEqual(app.setup_view()["authNeed"], need)
+            self.assertIn("invalid", app.error)
+            os.environ.pop("FAKE_LOGGED_OUT")
+            app.authenticate("jane@test", "master", "1", "123 456")
+            self.wait(app)
+        self.assertEqual((app.step, app.error, app.auth_need), ("ready", "", ""))
+        app.shutdown()
+
+    def test_new_device_code_falls_back_to_the_terminal(self):
+        with mock.patch.dict(os.environ, {"FAKE_LOGGED_OUT": "1", "FAKE_NEW_DEVICE": "1"}):
+            app = self.setup_app()
+            app.choose("vault")
+            app.authenticate("jane@test", "master")
+            self.wait(app)
+            self.assertEqual(app.auth_need, "code")
+            app.authenticate("jane@test", "master", "", "123456")
+            self.wait(app)
+        self.assertEqual(app.auth_need, "terminal")
+        # The terminal window gets the email and password the page took, so bw only asks for the device code.
+        with mock.patch.object(unlock, "open_helper_window") as window:
+            app.request_unlock("jane@test", "master")
+        self.assertEqual(window.call_args.args[4:], ("jane@test", "master"))
+        with mock.patch.dict(os.environ, {"FAKE_LOGGED_OUT": "1", vault.PASSWORD_ENV: "master"}):
+            self.assertEqual(unlock.prompt_session(str(self.bw_exe), "jane@test"), "fake-session")
+        app.choose("back")
+        with mock.patch.object(unlock, "open_helper_window") as window:
+            app.request_unlock("jane@test", "master")
+        self.assertEqual(window.call_args.args[4:], ("", ""))
+        self.assertEqual(app.setup_view()["authNeed"], "")
 
     def test_window_bridge(self):
         app = server.App(self.session(), str(self.bw_exe), lock_on_quit=False)

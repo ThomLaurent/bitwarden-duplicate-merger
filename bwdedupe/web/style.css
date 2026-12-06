@@ -359,6 +359,27 @@ code { font-family: var(--mono); font-size: 12px; }
 .wcard .abtn { --keep: var(--accent); }
 .srv { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
 .srv b { color: var(--fg); font-weight: 500; }
+.seg { display: inline-flex; justify-self: start; padding: 3px; gap: 3px; border-radius: 9px; background: var(--line); }
+.seg button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+.seg .ico { width: 16px; height: 16px; }
+.seg button.on { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.authf { display: grid; gap: 10px; }
+.authf input { height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; min-width: 0; }
+.authf input:focus { outline: 0; border-color: var(--accent); }
+.authf input[disabled] { opacity: .6; }
+.authf .pw { position: relative; display: grid; }
+.authf .pw input { padding-right: 40px; }
+.authf .pw .ibtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
+.authf .code { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.methods { display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.methods .choice { display: flex; align-items: center; gap: 10px; padding: 14px 18px; color: var(--fg); }
+.whead { display: flex; align-items: center; gap: 6px; margin-left: -8px; }
+.more summary { cursor: pointer; width: max-content; font-size: 12px; color: var(--muted); }
+.more summary:hover { color: var(--fg); }
+.more p { margin: 6px 0 0; }
+.spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.authf .mrow { margin-top: 4px; }
 .servers { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .servers .own { display: flex; gap: 8px; flex: 1; min-width: 240px; }
 .servers .own input { flex: 1; min-width: 0; }
