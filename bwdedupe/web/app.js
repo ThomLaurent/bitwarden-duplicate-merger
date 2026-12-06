@@ -583,9 +583,9 @@ function columns(g) {
   return cols;
 }
 
-// One swatch for several colors: equal slices, the first one top left for two, centered on top for three to five.
+// One swatch for several colors: equal slices, the first one top left for two, centered on top for three and four.
 // More would be too thin to tell apart: a rainbow, its tooltip lists them.
-const MAX_SLICES = 5;
+const MAX_SLICES = 4;
 function pie(colors) {
   if (!Array.isArray(colors)) return colors;
   if (colors.length === 1) return colors[0];
