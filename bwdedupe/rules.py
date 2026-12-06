@@ -275,7 +275,7 @@ def describe_differences(group: dict, names: dict[str, str]) -> list[str]:
     elif group["kind"] == KIND_RENAME:
         out.append("rename requested by you")
     elif not s["merges"]:
-        out.append(f"the rule did not decide ({group['reason']})")
+        out.append(f"no suggestion ({group['reason']})")
     if not d["merges"] and not d["trash"]:
         if s["merges"]:
             out.append("left untouched by you")

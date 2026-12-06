@@ -1,27 +1,34 @@
 // UI of the duplicate merger. Every vault value is rendered with textContent, never as HTML.
 
 const OPEN = new Set(["todo", "validated", "stale", "failed"]);
+const OPEN_REVIEW = new Set(["todo", "stale", "failed"]);
 const FILTERS = [
   ["all", "All", null, () => true],
-  ["review", "To review", "pencil", (g) => ["todo", "stale", "failed"].includes(g.status)],
+  ["review", "To review", "pencil", (g) => OPEN_REVIEW.has(g.status)],
   ["validated", "Validated", "check", (g) => g.status === "validated"],
-  ["applied", "Applied", "dcheck", (g) => g.status === "applied"],
+  ["applied", "Applied", "upload", (g) => g.status === "applied"],
 ];
 const STATE_TIP = {
   conflict: ["Needs your choice", "The logins differ (password, TOTP...), so nothing is merged until you decide."],
-  rule: ["Merge suggested", "Same username and password: the rule proposes a merge for you to check."],
-  skipped: ["Left alone by the rule", "These logins are never merged on their own (passkeys on several, for example)."],
+  rule: ["Merge suggested", "Same username and password"],
+  skipped: ["No suggestion", "These logins are never merged on their own (passkeys on several, for example)."],
   manual: ["Your group", "You grouped these logins by hand."],
   rename: ["Rename", "You asked to rename this login after its domain."],
-  validated: ["Validated", "Your decision is saved. It runs when you click Apply."],
-  applied: ["Applied", "Done in the vault. The report lists what changed."],
-  stale: ["Changed in the vault", "A login changed since your review: check the group again."],
-  failed: ["Failed", "Bitwarden refused a change: see the message in the group."],
+  validated: ["Validated", "Runs when you click Apply."],
+  applied: ["Applied", "Done in the vault, see History."],
+  stale: ["Changed in the vault", "A login changed since your review."],
+  failed: ["Failed", "Bitwarden refused a change."],
 };
-const STATE_ICON = { conflict: "split", rule: "join", skipped: "skip", manual: "pencil", rename: "pencil",
-  validated: "check", applied: "dcheck", stale: "warn", failed: "warn" };
+// The list shows where a group stands; what the rule did shows in the group itself.
+const STATE_ICON = { validated: "check", applied: "upload", stale: "warn", failed: "warn" };
+const KIND_ICON = { conflict: "split", rule: "join", skipped: "skip", manual: "pencil", rename: "pencil" };
+
+// Tooltips wait for the mouse to rest, then follow at once while it moves from one to the next.
+let tipClosed = -Infinity;
+const tipWait = () => (performance.now() - tipClosed < 500 ? 0 : 600);
+const tipShut = () => { tipClosed = performance.now(); };
 const NOTES_SEPARATOR = "\n\n----\n\n";
-const FIELD_ICON = { 0: "text", 1: "lock", 2: "toggle", 3: "link" };
+const FIELD_ICON = { 0: "fieldText", 1: "fieldHidden", 2: "fieldCheckbox", 3: "fieldLinked" };
 
 const pref = (k, v) => {
   try {
@@ -32,7 +39,7 @@ const pref = (k, v) => {
 };
 
 const ui = {
-  token: "", state: null, view: "review", report: null, filter: "review", query: "", selected: null,
+  token: "", state: null, view: "review", report: null, filter: "all", query: "", selected: null,
   drafts: {}, saveTimers: {}, history: {}, revealed: {}, show: { password: false, totp: false },
   mode: null, preview: null, scroll: 0, names: {}, themeAsk: false, sideClosed: pref("side") === "1", setupKey: "", changeServer: false,
   loginQuery: "", loginScope: "free", picked: new Set(), polling: null, bridge: null,
@@ -40,6 +47,7 @@ const ui = {
 
 // Helpers
 
+const FIELD_BOX = '<rect x="1.5" y="5" width="16" height="14" rx="3" fill="currentColor"/><path d="M21 4.5v15"/><path d="M19.5 4.5h3"/><path d="M19.5 19.5h3"/>';
 const P = {
   refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.9L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 3.9L20 15"/><path d="M20 20v-5h-5"/>',
   power: '<path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>',
@@ -48,7 +56,7 @@ const P = {
   split: '<path d="M12 20v-6"/><path d="M12 14 6 6"/><path d="m12 14 6-8"/><path d="M6 10V6h4"/><path d="M18 10V6h-4"/>',
   folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  dcheck: '<path d="m2.5 12.5 4.5 4.5 9.5-9.5"/><path d="m12 16.5.5.5 9.5-9.5"/>',
+  upload: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5 3.8 3.8 0 0 1-.3 7.5"/><path d="M12 20.5v-8"/><path d="m9 15 3-3 3 3"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   out: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   trash: '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.5h5v2"/><path d="M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12"/>',
@@ -59,10 +67,11 @@ const P = {
   skip: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
   join: '<path d="M8 20v-5l4-4 4 4v5"/><path d="M12 11V4"/><path d="M8.5 7.5 12 4l3.5 3.5"/>',
   note: '<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/><path d="M9 12h7"/><path d="M9 15.5h7"/>',
-  text: '<path d="M5 6.5h14"/><path d="M12 6.5v12"/>',
-  lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
-  toggle: '<rect x="3.5" y="7.5" width="17" height="9" rx="4.5"/><circle cx="15.5" cy="12" r="2.2"/>',
-  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  // Custom fields: a filled field box with a text cursor, the type drawn inside.
+  fieldText: `${FIELD_BOX}<g class="ink"><path d="M5.5 9.2V8.5h8v.7"/><path d="M9.5 8.5v7"/><path d="M8 15.5h3"/></g>`,
+  fieldHidden: `${FIELD_BOX}<g class="ink"><path d="M7.6 11.2V9.9a1.9 1.9 0 0 1 3.8 0v1.3"/><rect class="fill" x="6.2" y="11.2" width="6.6" height="4.6" rx="1"/></g>`,
+  fieldCheckbox: `${FIELD_BOX}<g class="ink"><path d="m5.8 12.2 2.6 2.6 4.9-5.3"/></g>`,
+  fieldLinked: `${FIELD_BOX}<g class="ink"><path d="M8.2 9.3H7.3a2.7 2.7 0 0 0 0 5.4h.9"/><path d="M10.8 9.3h.9a2.7 2.7 0 0 1 0 5.4h-.9"/><path d="M7.4 12h4.2"/></g>`,
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5"/><path d="m16 7 2.5 2.5"/><path d="m14 9 2 2"/>',
   warn: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
@@ -74,7 +83,7 @@ const P = {
 const SVG = "http://www.w3.org/2000/svg";
 function icon(name, cls = "") {
   const s = document.createElementNS(SVG, "svg");
-  s.setAttribute("class", `ico ${cls}`.trim());
+  s.setAttribute("class", `ico ${name.startsWith("field") ? "field " : ""}${cls}`.trim());
   s.setAttribute("viewBox", "0 0 24 24");
   s.setAttribute("aria-hidden", "true");
   s.innerHTML = P[name]; // static markup, never vault data
@@ -155,7 +164,8 @@ async function load() {
 function groupsFiltered() {
   const test = FILTERS.find((f) => f[0] === ui.filter)[3];
   const q = ui.query.trim().toLowerCase();
-  const order = { stale: 0, failed: 1, todo: 2, validated: 3, applied: 4 };
+  // Groups keep their place when validated or applied; only problems move to the top.
+  const order = { stale: 0, failed: 1, todo: 2, validated: 2, applied: 2 };
   const undecided = (g) => (g.suggestion.merges.length ? 1 : 0);
   return ui.state.groups
     .filter(test)
@@ -200,7 +210,8 @@ function render() {
     : ui.view === "report" ? renderReport() : renderHistory();
   app.replaceChildren(renderTop(), body);
   if (ui.themeAsk) app.append(renderThemeAsk());
-  if (s.progress && (s.progress.running || s.progress.phase === "finished")) app.append(renderProgress());
+  // The server keeps the last run's progress: once closed, its window stays closed.
+  if (s.progress && (s.progress.running || (s.progress.phase === "finished" && s.progress.started !== ui.closedRun))) app.append(renderProgress());
   for (const [sel, top] of keep) { const el = document.querySelector(sel); if (el) el.scrollTop = top; }
   afterRender.splice(0).forEach((fn) => fn());
 }
@@ -277,14 +288,14 @@ function renderTop() {
   const dark = theme() === "dark";
   return h("header", { class: "top" },
     h("span", { class: "brand" }, "Duplicate merger"),
-    s.demo && h("span", { class: "tag demo", title: "Changes stay in memory and are lost when you quit" }, "Demo vault, made-up data"),
+    s.demo && h("span", { class: "tag demo", title: "Changes are lost when you quit" }, "Demo vault, made-up data"),
     h("nav", { class: "tabs" }, tab("review", "Review", s.groups.filter((g) => g.status !== "applied").length),
       tab("logins", "All logins", Object.keys(s.items).length), tab("history", "History", s.runs.length)),
     h("span", { class: "meter", title: `${done} applied, ${validated} validated, ${total} groups`,
       style: `--p:${total ? ((done + validated) / total) * 100 : 0}%` }, h("i"), `${done + validated}/${total}`),
     h("span", { class: "spacer" }),
     updateNotice(),
-    h("button", { class: "ibtn", title: dark ? "Switch to the light theme" : "Switch to the dark theme",
+    h("button", { class: "ibtn", title: dark ? "Light theme" : "Dark theme",
       "aria-label": "Switch theme", onclick: () => { if (dark) { ui.themeAsk = true; render(); } else setTheme("dark"); } },
     icon(dark ? "sun" : "moon")),
     h("button", { class: "ibtn", title: "Sync with Bitwarden", "aria-label": "Sync with Bitwarden", onclick: refresh }, icon("refresh")),
@@ -336,23 +347,38 @@ function renderSide(groups) {
         oninput: (e) => { ui.query = e.target.value; rerenderList(); },
       }))),
     h("div", { class: "filters" }, FILTERS.map(([id, label, ic], i) => [
-      h("button", { class: ui.filter === id ? "on" : "", title: label, onclick: () => { ui.filter = id; render(); } },
+      h("button", { class: `f-${id}${ui.filter === id ? " on" : ""}`, title: ic ? label : null, onclick: () => { ui.filter = id; render(); } },
         ic ? icon(ic) : `${label} `, counts[id]),
       i === 0 ? h("i", { class: "fdiv" }) : null])),
     h("div", { class: "rows" }, renderRows(groups)),
     stip);
   side.addEventListener("mouseover", (e) => {
     const t = e.target.closest(ui.sideClosed ? ".g" : ".g .k");
-    if (!t) { stip.hidden = true; return; }
-    const row = t.closest(".g"), g = groupById(row.dataset.id), [title, text] = STATE_TIP[groupState(g)];
+    if (!t || (!ui.sideClosed && t.classList.contains("plain"))) { hideSideTip(); return; }
+    if (t === stipFor) return;
+    hideSideTip();
+    stipFor = t;
+    stipTimer = setTimeout(() => showSideTip(t), tipWait());
+  });
+  let stipFor = null, stipTimer = 0;
+  function hideSideTip() {
+    clearTimeout(stipTimer);
+    if (!stip.hidden) tipShut();
+    stipFor = null; stip.hidden = true;
+  }
+  function showSideTip(t) {
+    if (!t.isConnected) return;
+    const row = t.closest(".g"), g = groupById(row.dataset.id), st = groupState(g);
+    const [title, text] = STATE_ICON[st] ? STATE_TIP[st] : ["To review", ""];
     if (ui.sideClosed) stip.replaceChildren(h("b", {}, groupName(g)), h("span", {}, `${row.querySelector(".u").textContent} · ${title}`));
     else stip.replaceChildren(h("b", {}, title), h("span", {}, text));
     const sr = side.getBoundingClientRect(), gr = row.getBoundingClientRect();
     stip.style.left = `${ui.sideClosed ? gr.right - sr.left + 8 : gr.right - sr.left - 262}px`;
     stip.style.top = `${gr.bottom - sr.top + side.scrollTop + 4}px`;
     stip.hidden = false;
-  });
-  side.addEventListener("mouseleave", () => { stip.hidden = true; });
+  }
+  side.addEventListener("mouseleave", hideSideTip);
+  side.addEventListener("pointerdown", hideSideTip);
   return side;
 }
 
@@ -366,7 +392,7 @@ function renderRows(groups) {
       onclick: () => { select(g.id); render(); },
     },
     h("span", { class: "d" }, groupName(g)),
-    h("span", { class: "k" }, icon(STATE_ICON[st]), g.items.length),
+    h("span", { class: `k${STATE_ICON[st] ? "" : " plain"}` }, STATE_ICON[st] ? icon(STATE_ICON[st]) : h("i", { class: "dot" })),
     h("span", { class: "u" }, users.join(", ") || "(no username)"));
   });
 }
@@ -540,9 +566,9 @@ function uriParts(uri) {
 
 const COLS = {
   name: { label: "Login", min: 140, max: 280 }, user: { label: "Username", min: 110, max: 280 },
-  uri: { label: "Web address", min: 170, max: 340 }, pw: { label: "Password", min: 210, max: 210 },
-  totp: { label: "TOTP", min: 170, max: 170 }, folder: { label: "Folder", min: 80, max: 190 },
-  notes: { label: "Notes", min: 100, max: 170 }, fields: { label: "Fields", min: 80, max: 240 },
+  uri: { label: "Web address", min: 170, max: 340 }, pw: { label: "Password", min: 110, max: 280 },
+  totp: { label: "TOTP", min: 110, max: 280 }, folder: { label: "Folder", min: 80, max: 190 },
+  notes: { label: "Notes", min: 100, max: 170 }, fields: { label: "Fields", min: 80, max: 420 },
   atts: { label: "Attachments", min: 110, max: 240 },
 };
 
@@ -555,6 +581,18 @@ function columns(g) {
   if (items.some((i) => i.fields.length)) cols.push("fields");
   if (items.some((i) => i.attachments || i.passkeys)) cols.push("atts");
   return cols;
+}
+
+// One swatch for several colors: equal slices, the first one top left for two, centered on top for three and four.
+// More would be too thin to tell apart: a blend of the palette in hue order, its tooltip lists them.
+const MAX_SLICES = 4;
+function pie(colors) {
+  if (!Array.isArray(colors)) return colors;
+  if (colors.length === 1) return colors[0];
+  if (colors.length > MAX_SLICES) return "conic-gradient(var(--s5), var(--s2), var(--s6), var(--s3), var(--s1), var(--s4), var(--s5))";
+  const step = 360 / colors.length;
+  const stops = colors.map((c, n) => `${c} ${n * step}deg ${(n + 1) * step}deg`).join(", ");
+  return `conic-gradient(from ${colors.length === 2 ? -135 : -step / 2}deg, ${stops})`;
 }
 
 function palette(keys) {
@@ -577,8 +615,9 @@ function renderGroup(g) {
   const folderSame = !differAll((i) => item(i).folder);
   const attKey = (a) => `${a.name}|${a.size}`;
   const colors = {
-    password: differAll((i) => g.passwordLabels[i]) ? palette(g.items.map((i) => g.passwordLabels[i])) : new Map(),
-    totp: differAll((i) => g.totpLabels[i]) ? palette(g.items.map((i) => g.totpLabels[i]).filter(Boolean)) : new Map(),
+    // Always colored, so equal secrets read as equal before they are shown.
+    password: palette(g.items.map((i) => g.passwordLabels[i])),
+    totp: palette(g.items.map((i) => g.totpLabels[i]).filter(Boolean)),
     notes: palette(g.items.map((i) => g.notesLabels[i]).filter(Boolean)),
     fields: palette(g.items.flatMap((i) => g.fieldLabels[i] || [])),
     atts: palette(items.flatMap((i) => i.attachmentFiles.map(attKey))),
@@ -586,9 +625,10 @@ function renderGroup(g) {
   const anyPasskey = (m) => m.include.some((i) => item(i).passkeys);
 
   const dh = h("div", { class: "dhead" }, h("h2", {}, groupName(g)));
-  if (g.reason) dh.append(h("span", { class: `kind ${g.kind}` }, icon(g.kind === "conflict" ? "split" : "skip"), g.reason));
+  if (g.reason) dh.append(h("span", { class: `kind ${g.kind}` }, icon(g.kind === "conflict" ? "split" : "skip"), `${STATE_TIP[g.kind]?.[0] || "Not merged"}: ${g.reason}`));
   if (g.kind === "manual" || g.kind === "rename") dh.append(h("span", { class: "kind mine" }, icon("pencil"), STATE_TIP[g.kind][0]));
-  if (["stale", "failed", "applied"].includes(g.status)) dh.append(h("span", { class: `kind ${g.status}` }, icon(STATE_ICON[g.status]), STATE_TIP[g.status][0]));
+  if (g.kind === "rule") dh.append(h("span", { class: "kind rule", title: STATE_TIP.rule[1] }, icon(KIND_ICON.rule), STATE_TIP.rule[0]));
+  if (["stale", "failed", "validated", "applied"].includes(g.status)) dh.append(h("span", { class: `kind ${g.status}` }, icon(STATE_ICON[g.status]), STATE_TIP[g.status][0]));
   if (mode) {
     const am = mergeByUid(d, mode.anchor);
     dh.append(h("span", { class: "mhint" }, icon("join"),
@@ -612,7 +652,7 @@ function renderGroup(g) {
   wrap.addEventListener("scroll", edge);
 
   grid.append(h("div", { class: "hrow" }, h("div"), h("div"), cols.map((c) => h("div", {}, COLS[c].label,
-    c === "name" ? h("span", { class: "sorth", title: "Sorted by last modified, newest first" }, icon("clock"), icon("down")) : null))));
+    c === "name" ? h("span", { class: "sorth", title: "Newest first" }, icon("clock"), icon("down")) : null))));
 
   // Values
 
@@ -620,8 +660,9 @@ function renderGroup(g) {
     const shown = ui.show[kind];
     const value = ui.revealed[`${id}:${kind}`];
     const color = colors[kind].get(g[`${kind}Labels`][id]);
-    const v = h("span", { class: "pwv", title: shown ? `Hide the ${kind === "totp" ? "TOTP keys" : "passwords"}` : `Show the ${kind === "totp" ? "TOTP keys" : "passwords"}` },
-      shown && value !== undefined ? value : "••••••••");
+    const masked = "•".repeat(g[`${kind}Lengths`]?.[id] || 8);
+    const v = h("span", { class: "pwv", title: `${shown ? "Hide" : "Show"} ${kind === "totp" ? "TOTP keys" : "passwords"}` },
+      shown && value !== undefined ? value : masked);
     if (color) v.style.setProperty("--sc", color);
     v.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -634,7 +675,7 @@ function renderGroup(g) {
       if (!v.classList.contains("arm")) return;
       v.classList.remove("arm");
       v.style.width = "";
-      v.textContent = "••••••••";
+      v.textContent = masked;
     });
     return h("span", { class: `chip${shown ? " open" : ""}${color ? " tinted" : ""}` }, v);
   }
@@ -650,20 +691,35 @@ function renderGroup(g) {
     return [s, it.uris.length > 1 ? h("em", { class: "same" }, `+${it.uris.length - 1}`) : null];
   }
   const folderNode = (f) => h("span", { class: `tagf${folderSame ? " same" : ""}` }, icon("folder"), f);
-  const swatch = (c) => { const i = h("i", { class: "sw" }); if (c) i.style.background = c; else i.hidden = true; return i; };
+  const swatch = (c) => { const i = h("i", { class: "sw" }); if (c) i.style.background = pie(c); else i.hidden = true; return i; };
   function previewButton(key, ic, label, color, open, title) {
-    const b = h("button", { class: `att${ui.preview?.key === key ? " on" : ""}`, title, "data-pk": key },
+    const b = h("button", { class: "att", title, "data-pk": key },
       swatch(color), icon(ic), label ? h("small", {}, label) : null);
-    b.addEventListener("click", (e) => { e.stopPropagation(); ui.preview = ui.preview?.key === key ? null : { key, ...open }; render(); if (ui.preview) loadPreview(); });
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      // The same value can show on the merged login and on the login it comes from: remember which row was clicked.
+      const r = b.closest(".r"), at = r.classList.contains("head") ? `m:${r.closest(".merge").dataset.mid}` : `r:${r.dataset.id}`;
+      ui.preview = ui.preview?.key === key && ui.preview.at === at ? null : { key, at, ...open };
+      render();
+      if (ui.preview) loadPreview();
+    });
     return b;
   }
   function notesButton(ids, owner) {
     ids = ids.filter((i) => g.notesLabels[i]);
     if (!ids.length) return null;
-    return previewButton(`n:${owner}`, "note", ids.length > 1 ? "merged" : plural(item(ids[0]).notesLines || 1, "line"),
-      ids.length === 1 ? colors.notes.get(g.notesLabels[ids[0]]) : null,
+    const lines = ids.reduce((n, i) => n + (item(i).notesLines || 1), 0);
+    const from = new Map();
+    for (const i of newest(ids)) {
+      const c = colors.notes.get(g.notesLabels[i]);
+      from.set(c, [...(from.get(c) || []), item(i).name]);
+    }
+    const many = from.size > MAX_SLICES;
+    const b = previewButton(`n:${owner}`, "note", plural(lines, "line"), [...from.keys()],
       { kind: "notes", ids, title: ids.length > 1 ? "Merged notes" : "Note", sub: ids.length > 1 ? `${ids.length} notes` : item(ids[0]).name },
-      "Click to read");
+      many ? `Notes of ${ids.length} logins` : null);
+    if (many) b.dataset.swatches = JSON.stringify([...from].map(([c, names]) => [c, names.join(", ")]));
+    return b;
   }
   function fieldButtons(ids) {
     const out = [];
@@ -673,8 +729,8 @@ function renderGroup(g) {
         const label = (g.fieldLabels[id] || [])[n];
         if (seen.has(label)) return;
         seen.add(label);
-        out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "text", null, colors.fields.get(label),
-          { kind: "field", id, index: n, title: f.name, sub: `custom field · ${item(id).name}` }, `${f.name} (custom field), click to read`));
+        out.push(previewButton(`f:${id}:${n}`, FIELD_ICON[f.type] || "fieldText", f.name, colors.fields.get(label),
+          { kind: "field", id, index: n, title: f.name, sub: `custom field · ${item(id).name}` }, f.name));
       });
     }
     return out;
@@ -685,7 +741,7 @@ function renderGroup(g) {
     const out = it.attachmentFiles.map((a, n) => previewButton(`a:${id}:${n}`, "clip", null, colors.atts.get(attKey(a)),
       { kind: "attachment", id, file: a, title: a.name, sub: `${a.size} · attached to ${it.name} (${day(it.revision)})` },
       `${a.name} (${a.size})`));
-    if (it.passkeys) out.unshift(h("span", { class: "att fld", title: "Passkey: it stays on this login, which is the one kept" }, icon("key")));
+    if (it.passkeys) out.unshift(h("span", { class: "att fld", title: "Passkey, stays on this login. The tool never reads passkeys, so it cannot be opened." }, icon("key")));
     return out;
   }
 
@@ -698,12 +754,12 @@ function renderGroup(g) {
   function mergePill(key, m) {
     const on = !!mode && mode.anchor === key;
     if (on) {
-      return h("button", { class: "act-b mpill on", "aria-pressed": "true", title: "Merge mode is on: check the logins to add here. Click to stop (Esc).",
+      return h("button", { class: "act-b mpill on", "aria-pressed": "true", title: "Stop merging (Esc)",
         onclick: (e) => { e.stopPropagation(); stopMode(); render(); } }, "Done");
     }
     const none = !candidates(g, d, m ? m.uid : null).filter((c) => c !== key).length;
     return h("button", { class: "act-b mpill", "aria-pressed": "false", "aria-label": "Merge", disabled: none,
-      title: none ? "Nothing left to merge" : "Merge other logins into this one",
+      title: none ? "Nothing left to merge" : "Merge logins into this one",
       onclick: (e) => {
         e.stopPropagation();
         if (m) { ui.mode = { gid: g.id, anchor: m.uid }; render(); return; }
@@ -740,7 +796,7 @@ function renderGroup(g) {
     if (live) {
       if (m) {
         if (!mode || mode.anchor === m.uid) {
-          const x = btn("x", "out", "Take out of this merge: left untouched", () => change(g, (y) => takeOut(y, id)));
+          const x = btn("x", "out", "Take out of the merge", () => change(g, (y) => takeOut(y, id)));
           const branch = () => r.querySelector(`.tw path[data-k="${CSS.escape(id)}"]`);
           x.addEventListener("mouseenter", () => branch()?.classList.add("out"));
           x.addEventListener("mouseleave", () => branch()?.classList.remove("out"));
@@ -815,7 +871,7 @@ function renderGroup(g) {
     if (live && g.kind !== "rename") lead.append(cand ? chooser(m) : mergePill(m.uid, m));
     else lead.append(h("span", { class: "act-b mpill static", title: m.done ? "Already applied" : "Merged login" }, icon("join")));
     head.append(lead, h("div", { class: "c tree" }), h("div", { class: "c" }, h("input", {
-      class: "nmi", value: m.name, disabled: !live, title: "Name of the merged login", "aria-label": "Name of the merged login",
+      class: "nmi", value: m.name, disabled: !live, "aria-label": "Name of the merged login",
       onclick: (e) => e.stopPropagation(), onpointerdown: (e) => e.stopPropagation(),
       onchange: (e) => {
         const name = e.target.value.trim() || m.name;
@@ -829,7 +885,9 @@ function renderGroup(g) {
       else if (c === "uri") {
         const uris = resultUris(g, m);
         const hosts = [...new Set(uris.map((u) => { const p = uriParts(u); return p.sub + p.base; }))];
-        head.append(h("div", { class: "c flex uri" }, h("span", { class: "cell-txt", "data-full": uris.length > 1 ? uris.join("\n") : null }, hosts[0] || ""),
+        const from = new Set((m.urisFrom || m.include).flatMap((i) => item(i).uris.map((u) => u.uri))).size;
+        const note = from > uris.length ? `${from} addresses in the logins, merged by domain into ${uris.length}` : null;
+        head.append(h("div", { class: "c flex uri" }, h("span", { class: "cell-txt", "data-full": uris.length > 1 || note ? uris.join("\n") : null, "data-note": note }, hosts[0] || ""),
           uris.length > 1 ? h("em", { class: "same" }, `+${uris.length - 1}`) : null));
       } else if (c === "pw") head.append(h("div", { class: "c flex pwc" }, chip("password", m.passwordFrom)));
       else if (c === "totp") head.append(h("div", { class: "c flex pwc" }, m.totpFrom ? chip("totp", m.totpFrom) : null));
@@ -852,8 +910,7 @@ function renderGroup(g) {
 
   dragRows(g, d, grid, wrap);
   const detail = h("div", { class: "group" }, dh, notesEls, shell, h("div", { class: "gap" }));
-  const tip = h("div", { class: "tip", hidden: true });
-  attachOverflowTip(wrap, tip);
+  attachOverflowTip(wrap);
   afterRender.push(() => {
     fitColumns(grid, cols);
     wrap.scrollLeft = ui.scroll;
@@ -862,7 +919,7 @@ function renderGroup(g) {
     grid.querySelectorAll(".r.trashed > .c").forEach((c) => { c.style.backgroundPosition = `${-c.offsetLeft}px 0`; });
     placePreview();
   });
-  return [detail, tip, renderPreview(), renderActions(g, d, canEdit)];
+  return [detail, renderPreview(), renderActions(g, d, canEdit)];
 }
 
 async function toggleSecrets(g, kind) {
@@ -897,7 +954,7 @@ async function loadPreview() {
 function renderPreview() {
   const p = ui.preview;
   if (!p) return null;
-  const ic = p.kind === "notes" ? "note" : p.kind === "field" ? "lock" : "clip";
+  const ic = p.kind === "notes" ? "note" : p.kind === "field" ? FIELD_ICON[item(p.id).fields[p.index]?.type] || "fieldText" : "clip";
   let body;
   if (p.kind === "attachment") body = h("p", { class: "small" }, "Attachments are not opened here: bw would have to write the file to disk.");
   else body = p.body === undefined ? h("p", { class: "small" }, "Reading from the vault…") : h("pre", {}, p.body || "(empty)");
@@ -912,39 +969,36 @@ function placePreview() {
   const pv = document.querySelector(".pv");
   if (!pv) return;
   const det = document.querySelector(".detail");
-  const a = det.querySelector(`[data-pk="${CSS.escape(pv.dataset.for)}"]`);
+  const at = ui.preview?.at || "";
+  const row = at.startsWith("m:") ? det.querySelector(`.merge[data-mid="${CSS.escape(at.slice(2))}"] > .r.head`)
+    : det.querySelector(`.r[data-id="${CSS.escape(at.slice(2))}"]`);
+  const a = row?.querySelector(`[data-pk="${CSS.escape(pv.dataset.for)}"]`);
   if (!a) { ui.preview = null; pv.remove(); return; }
-  const dr = det.getBoundingClientRect(), ar = a.getBoundingClientRect(), rr = a.closest(".r").getBoundingClientRect();
+  a.classList.add("on");
+  // Beside the column, so the same column on the other rows stays clickable for a comparison.
+  const dr = det.getBoundingClientRect(), cr = a.closest(".c").getBoundingClientRect(), rr = row.getBoundingClientRect();
   const W = pv.offsetWidth, H = pv.offsetHeight;
-  pv.style.left = `${Math.max(16, Math.min(ar.right - dr.left - W, det.clientWidth - W - 16))}px`;
-  const below = rr.bottom - dr.top + det.scrollTop + 6;
-  pv.style.top = `${below + H < det.scrollHeight - 80 || rr.top - dr.top < H + 12 ? below : rr.top - dr.top + det.scrollTop - H - 6}px`;
+  const right = cr.right - dr.left + 8, left = cr.left - dr.left - W - 8;
+  const x = right + W <= det.clientWidth - 16 ? right : left >= 16 ? left : null;
+  if (x !== null) {
+    pv.style.left = `${x}px`;
+    pv.style.top = `${Math.max(8, Math.min(rr.top - dr.top + det.scrollTop, det.scrollHeight - H - 8))}px`;
+  } else {
+    pv.style.left = `${Math.max(16, Math.min(cr.right - dr.left - W, det.clientWidth - W - 16))}px`;
+    const below = rr.bottom - dr.top + det.scrollTop + 6;
+    pv.style.top = `${below + H < det.scrollHeight - 80 || rr.top - dr.top < H + 12 ? below : rr.top - dr.top + det.scrollTop - H - 6}px`;
+  }
 }
 
 // Full text over a cell whose content is cut, or over a multi-line value
-function attachOverflowTip(wrap, tip) {
+// Marks a cut cell, or one with several values, for the page's tooltip, which shows its full text.
+function attachOverflowTip(wrap) {
   wrap.addEventListener("mouseover", (e) => {
     const t = e.target.closest(".cell-txt, .nm");
-    if (!t || document.querySelector(".dragging-row")) return;
-    const full = t.dataset.full;
-    if (!full && t.scrollWidth <= t.clientWidth) return;
-    const det = wrap.closest(".detail");
-    tip.classList.toggle("uri", t.classList.contains("uri-txt"));
-    const cellEl = t.closest(".c");
-    const dr = det.getBoundingClientRect(), cr = cellEl.getBoundingClientRect(), tr = t.getBoundingClientRect();
-    const cs = getComputedStyle(t);
-    if (full) tip.textContent = full;
-    else tip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
-    const bg = getComputedStyle(cellEl).backgroundColor;
-    tip.style.background = bg && bg !== "rgba(0, 0, 0, 0)" ? bg : "";
-    Object.assign(tip.style, { font: cs.font, color: cs.color, letterSpacing: cs.letterSpacing, lineHeight: cs.lineHeight,
-      left: `${tr.left - dr.left - 11}px`, top: `${tr.top - dr.top + det.scrollTop - 9}px`, maxWidth: `${cr.right - tr.left + 11}px` });
-    tip.hidden = false;
+    if (!t) return;
+    if (t.dataset.full || t.scrollWidth > t.clientWidth) t.dataset.tip = t.dataset.full || t.textContent;
+    else delete t.dataset.tip;
   });
-  wrap.addEventListener("mouseout", (e) => {
-    if (!e.relatedTarget?.closest || e.relatedTarget.closest(".c") !== e.target.closest(".c")) tip.hidden = true;
-  });
-  wrap.addEventListener("scroll", () => { tip.hidden = true; });
 }
 
 function fitColumns(grid, cols) {
@@ -1064,6 +1118,10 @@ function dragRows(g, d, grid, wrap) {
           row.classList.add("lifted");
           document.getElementById("app").classList.add("dragging-row");
         }
+        if (s.mode === "scroll") {
+          getSelection()?.removeAllRanges();
+          document.getElementById("app").classList.add("scrolling-grid");
+        }
       }
       if (s.mode === "scroll") wrap.scrollLeft = Math.round(s.sl - dx);
       if (s.mode !== "drag") return;
@@ -1083,6 +1141,7 @@ function dragRows(g, d, grid, wrap) {
     const up = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
+      document.getElementById("app").classList.remove("scrolling-grid");
       if (!s.mode) return;
       noClick = true;
       setTimeout(() => { noClick = false; }, 0);
@@ -1149,8 +1208,14 @@ async function save(g, status, quiet = false) {
 }
 
 async function validate(g, next) {
+  const before = groupsFiltered().map((x) => x.id);
   try { await save(g, "validated"); } catch { return; }
-  if (next) move(1, g.id);
+  if (!next) return;
+  // The next group still to review below this one, else the first one above it.
+  const after = [...before.slice(before.indexOf(g.id) + 1), ...before.slice(0, before.indexOf(g.id))];
+  const shown = new Set(groupsFiltered().map((x) => x.id));
+  const target = after.find((id) => shown.has(id) && OPEN_REVIEW.has(groupById(id).status)) || after.find((id) => shown.has(id));
+  if (target) { select(target); render(); }
 }
 
 function move(step, fromId = ui.selected) {
@@ -1214,8 +1279,8 @@ function renderProgress() {
     h("div", { class: "small" }, `${p.done} / ${p.total} · ${p.phase}`),
     p.error ? h("div", { class: "note err" }, p.error) : null,
     finished ? h("div", { class: "mrow" },
-      h("button", { class: "abtn ghost", onclick: () => { ui.state.progress = {}; render(); } }, "Close"),
-      p.runId ? h("button", { class: "abtn main", onclick: () => { ui.state.progress = {}; render(); openReport(p.runId); } }, "Open the report") : null)
+      h("button", { class: "abtn ghost", onclick: () => { ui.closedRun = p.started; ui.state.progress = {}; render(); } }, "Close"),
+      p.runId ? h("button", { class: "abtn main", onclick: () => { ui.closedRun = p.started; ui.state.progress = {}; render(); openReport(p.runId); } }, "Open the report") : null)
       : h("p", { class: "small" }, "Keep this page and the tool open until the end.")));
 }
 
@@ -1240,7 +1305,7 @@ function renderReport() {
       h("span", { class: "small" }, run ? `Run of ${date(run.started)}` : ""),
       h("span", { class: "spacer" }),
       tool("folder", "Show the file in its folder", () => reportAction("folder")),
-      tool("external", "Open in the browser, to print it or keep it in a tab", () => reportAction("browser"))),
+      tool("external", "Open in the browser", () => reportAction("browser"))),
     // The report is a static page from the tool; the sandbox still keeps any script out.
     h("iframe", { class: "report", sandbox: "", title: "Report", srcdoc: (ui.report?.html || "").replace("<html ", `<html data-theme="${theme()}" `) }));
 }
@@ -1248,7 +1313,7 @@ function renderReport() {
 function updateNotice() {
   const u = ui.state.update;
   return u && h("a", { class: "tag update", href: u.url, target: "_blank", rel: "noopener",
-    title: "Opens the release page in your browser. The tool downloads nothing." }, `Version ${u.version} available`);
+    title: "Opens the release page, downloads nothing" }, `Version ${u.version} available`);
 }
 
 // All logins
@@ -1286,7 +1351,7 @@ function renderLogins() {
       h("span", { class: "spacer" }),
       h("span", { class: "small" }, `${picked.length} selected`),
       h("button", {
-        class: "abtn", disabled: picked.length < 2, title: "Group the selected logins by hand (e.g. amazon.fr and amazon.com)",
+        class: "abtn", disabled: picked.length < 2, title: "For logins not grouped for you",
         onclick: async () => {
           try {
             const res = await api("/api/group/create", { items: picked });
@@ -1296,7 +1361,7 @@ function renderLogins() {
         },
       }, "Group selected"),
       h("button", {
-        class: "abtn", disabled: !picked.length, title: "Rename the selected logins after their domain (not in a group only)",
+        class: "abtn", disabled: !picked.length, title: "Name them after their domain",
         onclick: async () => {
           try {
             const res = await api("/api/rename", { items: picked });
@@ -1334,10 +1399,90 @@ function renderHistory() {
 
 document.addEventListener("click", (e) => {
   if (ui.mode && !e.target.closest(".gridshell, .modal-bg")) { stopMode(); render(); }
-  else if (ui.preview && !e.target.closest(".pv, .att")) { ui.preview = null; render(); }
 });
+// Captured, so a click on a row that stops its event still closes the preview; the click itself goes on.
+document.addEventListener("click", (e) => {
+  if (!ui.preview || e.target.closest(".pv, .att")) return;
+  ui.preview = null;
+  document.querySelector(".pv")?.remove();
+  document.querySelectorAll(".att.on").forEach((b) => b.classList.remove("on"));
+}, true);
+
+// One tooltip for the whole page, in place of the browser's; the list has its own.
+const gtip = h("div", { class: "stip gtip", hidden: true });
+document.body.append(gtip);
+let tipFor = null, tipTimer = 0;
+function hideTip() {
+  clearTimeout(tipTimer);
+  if (!gtip.hidden) tipShut();
+  tipFor = null; gtip.hidden = true;
+}
+// Hidden as soon as its element is no longer hovered, also when the page redraws under a still mouse.
+function watchTip() {
+  if (!tipFor) return;
+  if (!tipFor.isConnected || !tipFor.matches(":hover")) { hideTip(); return; }
+  requestAnimationFrame(watchTip);
+}
+document.addEventListener("mouseover", (e) => {
+  const t = e.target.closest?.("[title], [data-tip]");
+  if (!t || t.closest(".g") || document.querySelector(".dragging-row")) { if (tipFor && !tipFor.contains(e.target)) hideTip(); return; }
+  if (t.hasAttribute("title")) {
+    t.dataset.tip = t.title;
+    if (!t.hasAttribute("aria-label") && !t.textContent.trim()) t.setAttribute("aria-label", t.title);
+    t.removeAttribute("title");
+  }
+  if (t === tipFor) return;
+  if (!t.dataset.tip) { hideTip(); return; }
+  hideTip();
+  tipFor = t;
+  tipTimer = setTimeout(() => {
+    if (!t.isConnected) return;
+    // A cut cell keeps its look in the tooltip: the parts of a web address that differ stay marked.
+    const cell = t.matches(".cell-txt, .nm") && !t.dataset.full;
+    if (cell) gtip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
+    else gtip.textContent = t.dataset.tip;
+    if (t.dataset.note) gtip.append(h("div", { class: "tipnote" }, t.dataset.note));
+    if (t.dataset.swatches) {
+      for (const [c, name] of JSON.parse(t.dataset.swatches)) {
+        const sw = h("i", { class: "sw" });
+        sw.style.background = c;
+        gtip.append(h("div", { class: "tipsw" }, sw, name));
+      }
+    }
+    gtip.classList.toggle("mono", t.classList.contains("uri-txt") || (!!t.dataset.full && !!t.closest(".uri")));
+    gtip.classList.toggle("inplace", cell);
+    const cs = getComputedStyle(t);
+    gtip.style.fontSize = cell ? cs.fontSize : "";
+    gtip.style.lineHeight = cell ? cs.lineHeight : "";
+    gtip.hidden = false;
+    const r = t.getBoundingClientRect(), W = gtip.offsetWidth, H = gtip.offsetHeight;
+    if (cell) {
+      // Over the cut text itself, so it only grows to the right and hides no other row.
+      const g = getComputedStyle(gtip), dx = parseFloat(g.paddingLeft) + parseFloat(g.borderLeftWidth);
+      const dy = parseFloat(g.paddingTop) + parseFloat(g.borderTopWidth);
+      gtip.style.left = `${Math.max(8, Math.min(r.left - dx, innerWidth - W - 8))}px`;
+      gtip.style.top = `${Math.max(8, Math.min(r.top - dy, innerHeight - H - 8))}px`;
+    } else {
+      // A cell's text starts where the cell's does.
+      const g = getComputedStyle(gtip), dx = parseFloat(g.paddingLeft) + parseFloat(g.borderLeftWidth);
+      const left = t.matches(".cell-txt, .nm") ? r.left - dx : r.left + r.width / 2 - W / 2;
+      gtip.style.left = `${Math.max(8, Math.min(left, innerWidth - W - 8))}px`;
+      gtip.style.top = `${r.bottom + 6 + H < innerHeight - 8 ? r.bottom + 6 : r.top - H - 6}px`;
+    }
+    watchTip();
+  }, tipWait());
+});
+addEventListener("pointerdown", () => { hideTip(); tipClosed = -Infinity; }, true);
+addEventListener("scroll", hideTip, true);
+addEventListener("blur", hideTip);
+// Events first: the hover state and animation frames can lag in a page framed by another one.
+document.addEventListener("mouseout", (e) => { if (tipFor && !tipFor.contains(e.relatedTarget)) hideTip(); });
+document.addEventListener("pointermove", (e) => { if (tipFor && !tipFor.contains(e.target)) hideTip(); }, true);
 
 document.addEventListener("keydown", (e) => {
+  // Escape leaves a dialog the way its secondary button does (Cancel, Close).
+  const leave = e.key === "Escape" && document.querySelector(".modal-bg .abtn.ghost");
+  if (leave) { e.preventDefault(); leave.click(); return; }
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;
   const sel = ui.selected && groupById(ui.selected);
   const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName);

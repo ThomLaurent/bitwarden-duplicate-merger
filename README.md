@@ -32,9 +32,9 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 2. **Review the suggestions.** Logins with the same domain and username are grouped. Groups the rule cannot decide alone (different passwords, passkeys...) are flagged for you.
 3. **Change anything**: which logins to merge (drag one onto another, several merges per site if needed), name, password, TOTP, folder, notes, custom fields, attachments, URIs, logins to trash. Group logins by hand when needed (`ebay.fr` and `ebay.com`).
 4. **Stop and resume any time.** Decisions are saved to a file, even across reboots.
-5. **Apply** all validated groups, or a few at a time. A report lists what was done, starting with what you decided differently from the rule.
+5. **Apply** all validated groups, or a few at a time. A report lists what was done, starting with what you decided differently from the suggestions.
 
-<img src="docs/screenshots/report.png" alt="Merge report: counts of edited and trashed items, then the decisions that differ from the rule" width="700">
+<img src="docs/screenshots/report.png" alt="Merge report: counts of edited and trashed items, then the decisions that differ from the suggestions" width="700">
 
 ## Guarantees
 

@@ -158,6 +158,9 @@ class Session:
         present = {i: self.items[i] for i in g["items"] if i in self.items}
         view["passwordLabels"] = secret_labels({i: m.password for i, m in present.items()})
         view["totpLabels"] = secret_labels({i: m.totp for i, m in present.items()})
+        # Lengths only, for the UI to mask a secret as wide as it shows; never written to disk.
+        view["passwordLengths"] = {i: len(m.password) for i, m in present.items()}
+        view["totpLengths"] = {i: len(m.totp) for i, m in present.items()}
         view["notesLabels"] = secret_labels({i: m.notes for i, m in present.items()})
         fields = secret_labels({f"{i}:{n}": repr(field_key(f)) for i, m in present.items()
                                 for n, f in enumerate(m.raw.get("fields") or [])})
@@ -311,7 +314,8 @@ class Session:
             todo = [g["id"] for g in self.groups if g["id"] in set(group_ids) and g["status"] == "validated"]
             if not todo:
                 raise SessionError("no validated group selected")
-            self.progress = {"running": True, "done": 0, "total": len(todo), "phase": "starting", "runId": None}
+            self.progress = {"running": True, "done": 0, "total": len(todo), "phase": "starting", "runId": None,
+                             "started": time.time()}
         threading.Thread(target=self.apply, args=(todo, backup), daemon=True).start()
 
     def apply(self, group_ids: list[str], backup: bool) -> None:

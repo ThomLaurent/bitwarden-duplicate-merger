@@ -85,9 +85,13 @@ class FlowTest(unittest.TestCase):
                          ["https://amazon.fr", "androidapp://com.amazon.mShop.android.shopping"])
         self.assertEqual(groups["github.com"]["decision"]["merges"][0]["totpFrom"], "gh-1")
         self.assertEqual(groups["steampowered.com"]["decision"], {"merges": [], "trash": []})
-        labels = self.session().group_view(groups["steampowered.com"])["passwordLabels"]
+        session = self.session()
+        view = session.group_view(groups["steampowered.com"])
+        labels = view["passwordLabels"]
         self.assertEqual(labels["st-1"], labels["st-3"])
         self.assertNotEqual(labels["st-1"], labels["st-2"])
+        self.assertEqual(view["passwordLengths"]["st-1"], len(session.items["st-1"].password))
+        self.assertNotIn("passwordLengths", session.workfile.read_text(encoding="utf-8"))
 
     def test_apply_with_user_decisions(self):
         s = self.session()
@@ -198,6 +202,12 @@ class FlowTest(unittest.TestCase):
         self.assertIsNone(items["st-3"]["fields"])
         self.assertEqual(items["st-3"]["name"], "Steam")
         self.assertTrue(items["st-1"].get("deletedDate"))
+
+    def test_attachment_size_without_size_name(self):
+        from bwdedupe.vault import size_name
+        self.assertEqual(size_name("1000"), "1000 Bytes")
+        self.assertEqual(size_name("48213"), "47.08 KB")
+        self.assertEqual(size_name(None), "")
 
     def test_a_login_cannot_be_in_two_merges(self):
         s = self.session()

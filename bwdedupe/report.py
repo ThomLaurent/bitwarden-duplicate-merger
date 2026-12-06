@@ -100,16 +100,16 @@ Trashed items stay in the Bitwarden trash for 30 days.</div>
 <div class="kpi warn"><span class="muted">Not applied</span><b>{len(problems)}</b></div>
 </div>"""]
 
-    out.append(f"<h2>Different from the rule ({len(by_you)})</h2>")
+    out.append(f"<h2>Different from the suggestions ({len(by_you)})</h2>")
     out.append("<p class='muted'>Groups you created, resolved or changed. Blue lines are your decisions.</p>"
-               if by_you else "<p class='muted'>Every change followed the rule.</p>")
+               if by_you else "<p class='muted'>Every change followed the suggestions.</p>")
     out.extend(_group(r, True) for r in by_you)
 
     if problems:
         out.append(f"<h2>Not applied or incomplete ({len(problems)})</h2>")
         out.extend(_group(r, True) for r in problems)
 
-    out.append(f"<h2>Applied as suggested by the rule ({len(as_rule)})</h2>")
+    out.append(f"<h2>Applied as suggested ({len(as_rule)})</h2>")
     out.extend(_group(r, False) for r in as_rule)
 
     if trashed:

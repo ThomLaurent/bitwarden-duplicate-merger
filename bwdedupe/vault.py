@@ -38,6 +38,19 @@ def parse_web_uri(uri: str) -> tuple[str | None, str | None]:
     return (scheme, domain) if domain else (None, None)
 
 
+def size_name(size) -> str:
+    """Bytes as bw shows them (sizeName), for attachments that only carry a size."""
+    try:
+        n = float(size)
+    except (TypeError, ValueError):
+        return ""
+    for unit in ("Bytes", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{round(n, 2):g} {unit}"
+        n /= 1024
+    return ""
+
+
 @dataclass
 class Login:
     raw: dict
@@ -109,7 +122,7 @@ class Login:
             "fields": [{"name": f.get("name") or "(unnamed)", "type": f.get("type") or 0}
                        for f in self.raw.get("fields") or []],
             "attachments": self.attachments,
-            "attachmentFiles": [{"name": a.get("fileName") or "", "size": a.get("sizeName") or a.get("size") or ""}
+            "attachmentFiles": [{"name": a.get("fileName") or "", "size": a.get("sizeName") or size_name(a.get("size"))}
                                 for a in self.raw.get("attachments") or []],
             "passkeys": self.passkeys,
         }

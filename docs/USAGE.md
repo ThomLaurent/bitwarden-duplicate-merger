@@ -64,16 +64,16 @@ The demo vault holds every case in [USE_CASES.md](USE_CASES.md). It also plays t
 
 <img src="screenshots/review-rule.png" alt="Review of a group the rule can merge: three Amazon logins merged into one" width="900">
 
-The list on the left holds the groups, with an icon for their state: merge suggested, needs your choice (the logins differ), left alone by the rule, validated, applied. Hover the icon for its meaning. The filters keep the groups to review, validated or applied. The button next to the search folds the list into a narrow column of icons.
+The list on the left holds the groups. A badge marks validated (green) and applied (blue, sent to the vault) groups, and an icon the groups changed in the vault or failed; hover it for its meaning. What the tool suggests (merge suggested, needs your choice, no suggestion, with the reason) shows at the top of the group. The filter icons match the badges. The list shows all groups by default; the filters keep the groups to review, validated or applied. Groups keep their place when validated or applied, only stale and failed groups move to the top. The selected group is highlighted with a bar on its left. The button next to the search folds the list into a narrow column of icons.
 
 Each group lists its logins in a table, newest first. Logins outside any merge are left untouched: validating a group where nothing is chosen changes nothing, and the rule no longer suggests these logins.
 
 - **Merge** (the arrows button) on a login: check the other logins or merges to add, then click **Done**, press `Enter`, or click outside the table. You can also drag a whole row onto another login or merge; the result shows before you drop it, and dropping a merged login outside the table takes it out. A short horizontal drag scrolls the table instead. A group can hold several merges, for example two separate accounts on the same site.
 - A merge is shown as one line, the merged login, with the logins it absorbs below it. Its name is the name of its first login; edit it in place. **✕** on an absorbed login takes it out of the merge.
-- Where the absorbed logins differ, click the value to keep: a check marks it, and values not kept are dimmed. Username, password, TOTP key, folder and attachments come from one login; web addresses, notes and custom fields can be kept from several. Unchecking a folder or TOTP key keeps none.
-- Passwords and TOTP keys stay hidden. Click one, then **Show**, to show all of them in the group; click again to hide them. Their color tells which logins hold the same value. Notes and custom fields open in a small window when clicked. Attachments show their name and size only: opening them would make `bw` write the file to disk.
+- Where the absorbed logins differ, click the value to keep: a check marks it, and values not kept are dimmed. Username, password, TOTP key, folder and attachments come from one login; web addresses, notes and custom fields can be kept from several. Web addresses offer a choice only when the logins are on different domains: the merged login gets one base domain URI per domain, so `www.` and `espace.` of the same site give the same result. Hovering the merged web address lists what it gets and how many addresses the logins had. Unchecking a folder or TOTP key keeps none.
+- Passwords and TOTP keys stay hidden, as one dot per character so they keep their width when shown. Click one, then **Show**, to show all of them in the group; click again to hide them. Their color tells which logins hold the same value. Merged notes show the color of each note they come from, in slices; past four, a rainbow, whose tooltip lists the logins. Notes, custom fields and attachments open in a small window beside their column when clicked, so the same column on the other logins stays clickable; a click elsewhere closes it. Attachments show their name and size only: opening them would make `bw` write the file to disk.
 - **Trash** on a login outside any merge sends it to the Bitwarden trash, for an account you no longer use.
-- A cut value shows in full when you hover it. Columns with no value in the group are hidden; wide tables scroll sideways with the first columns kept in place.
+- A cut value shows in full, over the cell, when the mouse rests on it. Tooltips wait a moment the first time, then follow at once from one button to the next. Columns with no value in the group are hidden; wide tables scroll sideways with the first columns kept in place.
 - **Undo** (or `Ctrl+Z`) reverts the last change to the group.
 - The sun and moon button switches between the light and dark themes.
 
@@ -81,7 +81,7 @@ The tool edits one login per merge and sends the others to the trash. It edits t
 
 Other actions:
 - **All logins** tab: select logins to group them by hand (for example `amazon.fr` and `amazon.com`), or rename them after their domain.
-- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next one, `/` search, `Ctrl+Z` undo, `Enter` or `Esc` to end a merge, `Esc` to close a note.
+- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next group to review, `/` search, `Ctrl+Z` undo, `Enter` or `Esc` to end a merge, `Esc` to close a note or a dialog.
 
 ## Apply
 
@@ -92,7 +92,7 @@ An encrypted backup (`bw export --format encrypted_json`) is made first unless y
 ## Reports
 
 Each run writes `bw-dedupe-reports/bw-dedupe-report-<date>.html`, which opens without the tool. The tool shows the report in its window, and the **History** tab reopens them. Above the report, the folder button shows the file in its folder, and the other button opens it in the browser, to print it or keep it in a tab. A report shows:
-- what differs from the rule: groups you created, resolved or changed, with your decisions;
+- what differs from the suggestions: groups you created, resolved or changed, with your decisions;
 - what was not applied (item changed in the vault, `bw` error);
 - the merges applied as suggested;
 - the `bw restore item <id>` commands to bring trashed items back.
