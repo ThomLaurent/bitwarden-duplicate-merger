@@ -584,12 +584,12 @@ function columns(g) {
 }
 
 // One swatch for several colors: equal slices, the first one top left for two, centered on top for three and four.
-// More would be too thin to tell apart: a rainbow, its tooltip lists them.
+// More would be too thin to tell apart: a blend of the palette in hue order, its tooltip lists them.
 const MAX_SLICES = 4;
 function pie(colors) {
   if (!Array.isArray(colors)) return colors;
   if (colors.length === 1) return colors[0];
-  if (colors.length > MAX_SLICES) return "conic-gradient(#e0473e, #e5a033, #d8cf3a, #4cb050, #3a9ad9, #7a5bd0, #c84bb0, #e0473e)";
+  if (colors.length > MAX_SLICES) return "conic-gradient(var(--s5), var(--s2), var(--s6), var(--s3), var(--s1), var(--s4), var(--s5))";
   const step = 360 / colors.length;
   const stops = colors.map((c, n) => `${c} ${n * step}deg ${(n + 1) * step}deg`).join(", ");
   return `conic-gradient(from ${colors.length === 2 ? -135 : -step / 2}deg, ${stops})`;
