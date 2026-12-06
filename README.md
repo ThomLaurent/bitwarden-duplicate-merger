@@ -38,7 +38,7 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 
 ## Guarantees
 
-- **The tool never sees your master password.** You type it in a terminal window where only the official Bitwarden CLI reads it. The tool gets back the session key `bw` returns and keeps it in memory only.
+- **Your master password stays in memory.** Type it in the page, which hands it to the official Bitwarden CLI through its environment, never to disk or a command line. Or keep it away from the tool entirely: type it in a terminal window where only the CLI reads it. Either way, the tool keeps the session key `bw` returns in memory only.
 - **Secrets are never written to disk or logged.** Passwords, TOTP keys, field values and notes are compared in memory. The page shows one only when you click "show".
 - **Nothing changes without your validation**, and only the groups you validated are applied.
 - **No stale plan.** Right before each group is applied, the tool checks with Bitwarden that none of its items changed since your review. Changed groups are skipped and reported.
@@ -58,7 +58,7 @@ This tool groups those duplicates, suggests how to merge each group, lets you ch
 2. Move it to a folder of its own, for example a new `bw-dedupe` folder in Documents. Your decisions and reports are saved next to it.
 3. Double-click it. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**: the file is not signed.
 4. The tool opens in its own window. Choose **Try it on demo data** to look around on a made-up vault, or **Use my Bitwarden vault**.
-5. The first time, the page offers to download the official Bitwarden command-line tool. Then pick your server (bitwarden.com, bitwarden.eu or your own) and log in: a terminal window opens where Bitwarden asks for your email, master password and two-step login code.
+5. The first time, the page offers to download the official Bitwarden command-line tool. Then pick your server (bitwarden.com, bitwarden.eu or your own) and log in with your email, master password and two-step login code, in the page or, if you prefer, in a terminal window.
 
 Close the window, or use the power button at the top right, to quit. Without the Microsoft Edge WebView2 runtime (part of Windows 10 and 11 unless removed), the tool opens in your browser instead and stops by itself a few minutes after the page is closed.
 

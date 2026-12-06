@@ -42,6 +42,7 @@ const ui = {
   token: "", state: null, view: "review", report: null, filter: "all", query: "", selected: null,
   drafts: {}, saveTimers: {}, history: {}, revealed: {}, show: { password: false, totp: false },
   mode: null, preview: null, scroll: 0, names: {}, themeAsk: false, sideClosed: pref("side") === "1", setupKey: "", changeServer: false,
+  auth: { email: "", password: "", method: "", code: "", show: false },
   loginQuery: "", loginScope: "free", picked: new Set(), polling: null, bridge: null,
 };
 
@@ -62,6 +63,9 @@ const P = {
   trash: '<path d="M4.5 6.5h15"/><path d="M9.5 6.5V4.5h5v2"/><path d="M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12"/>',
   grip: '<g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g>',
   down: '<path d="M12 5v14"/><path d="m6.5 13.5 5.5 5.5 5.5-5.5"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20 20 4"/>',
   download: '<path d="M12 3.5v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4.5 14.5v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5"/>',
   clip: '<path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
   pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
@@ -157,6 +161,7 @@ async function load() {
   }
   const running = ui.state.progress && ui.state.progress.running;
   const locked = !ui.state.unlocked;
+  if (!locked && ui.auth.password) ui.auth = { email: "", password: "", method: "", code: "", show: false };
   if ((running || locked) && !ui.polling) ui.polling = setInterval(load, 1200);
   if (!running && !locked && ui.polling) { clearInterval(ui.polling); ui.polling = null; }
   render();
@@ -242,25 +247,81 @@ function renderSetup() {
       h("div", { class: "mrow" }, back,
         h("button", { class: "abtn main", disabled: busy, onclick: () => setup("download", {}) }, icon("download"), "Download bw"))];
   } else {
-    const loggedIn = st.email;
+    const loggedIn = !!st.email;
     const server = (st.server || "https://vault.bitwarden.com").replace(/^https?:\/\//, "");
-    const open = async () => { try { await api("/api/unlock", {}); } catch (err) { toast(err.message); } ui.setupKey = ""; load(); };
+    const how = authHow();
+    const pickHow = (v) => { try { localStorage.setItem("bwd.auth", v); } catch {} ui.setupKey = ""; render(); };
     card = [h("h1", {}, loggedIn ? "Unlock your vault" : "Log in to Bitwarden"),
       h("p", {}, loggedIn ? `Vault of ${st.email}.` : "Your account, through the official Bitwarden command-line tool."),
       loggedIn ? null : h("div", { class: "srv" }, h("span", {}, "Server: ", h("b", {}, server)),
         h("a", { class: "link", onclick: () => { ui.changeServer = !ui.changeServer; ui.setupKey = ""; render(); } }, ui.changeServer ? "Keep it" : "Change")),
       !loggedIn && ui.changeServer ? renderServerChoice(busy) : null,
-      h("p", {}, loggedIn
-        ? "A terminal window opens. Type your master password there."
-        : "A terminal window opens. Bitwarden asks for your email, master password and two-step code there."),
-      h("p", { class: "small" }, "Only the official Bitwarden CLI reads what you type in that window. "
-        + "This tool never sees your master password: it gets back a session key, kept in memory and forgotten when you quit."),
-      st.unlockPending ? h("p", { class: "note info" }, "Waiting for the terminal window...") : null,
-      h("div", { class: "mrow" }, back,
-        h("button", { class: "abtn main", disabled: busy, autofocus: true, onclick: open },
-          icon("lock"), st.unlockPending ? "Open the window again" : loggedIn ? "Unlock in a terminal" : "Log in in a terminal"))];
+      h("div", { class: "seg", role: "tablist" },
+        h("button", { class: how === "page" ? "on" : "", role: "tab", onclick: () => pickHow("page") }, "In this window"),
+        h("button", { class: how === "terminal" ? "on" : "", role: "tab", onclick: () => pickHow("terminal") }, "In a terminal")),
+      ...(how === "page" ? renderAuthForm(st, loggedIn, busy, back) : renderAuthTerminal(st, loggedIn, busy, back))];
   }
   return h("div", { class: "welcome" }, h("div", { class: "wcard" }, card, status, updateNotice()));
+}
+
+function authHow() {
+  try { return localStorage.getItem("bwd.auth") === "terminal" ? "terminal" : "page"; } catch { return "page"; }
+}
+
+const TWO_FACTOR = [["0", "Authenticator app"], ["1", "Email"], ["3", "YubiKey OTP"]];
+
+function renderAuthForm(st, loggedIn, busy, back) {
+  const a = ui.auth;
+  const need = st.authNeed;
+  const bind = (key) => (e) => { a[key] = e.target.value; };
+  const send = async (extra = {}) => {
+    Object.assign(a, extra);
+    try {
+      await api("/api/auth", { email: a.email, password: a.password, method: a.method, code: need === "code" ? a.code : "" });
+    } catch (err) { toast(err.message); }
+    a.code = "";
+    ui.setupKey = "";
+    load();
+  };
+  const pw = h("input", { type: a.show ? "text" : "password", value: a.password, autocomplete: "current-password",
+    "aria-label": "Master password", placeholder: "Master password", disabled: busy || !!need, oninput: bind("password"),
+    autofocus: !need && (loggedIn || a.email) ? true : null });
+  const eye = h("button", { type: "button", class: "ibtn bare", title: a.show ? "Hide" : "Show", "aria-label": a.show ? "Hide the password" : "Show the password",
+    onclick: () => { a.show = !a.show; pw.type = a.show ? "text" : "password"; eye.replaceChildren(icon(a.show ? "eyeoff" : "eye")); } },
+  icon(a.show ? "eyeoff" : "eye"));
+  const restart = () => { api("/api/auth/cancel", {}).catch(() => {}).then(() => { a.method = ""; a.code = ""; ui.setupKey = ""; load(); }); };
+  return [
+    h("form", { class: "authf", onsubmit: (e) => { e.preventDefault(); if (!busy) send(); } },
+      loggedIn ? null : h("input", { type: "email", value: a.email, autocomplete: "username", "aria-label": "Email", placeholder: "Email",
+        disabled: busy || !!need, oninput: bind("email"), autofocus: !need && !a.email ? true : null }),
+      h("span", { class: "pw" }, pw, eye),
+      need === "method" ? h("div", { class: "methods" }, h("span", {}, "Two-step login with:"),
+        ...TWO_FACTOR.map(([m, label]) => h("button", { type: "button", class: "abtn ghost", disabled: busy, onclick: () => send({ method: m }) }, label))) : null,
+      need === "code" ? h("label", { class: "code" },
+        { "0": "Code from your authenticator app:", "1": "Code from the email Bitwarden just sent:", "3": "Touch your YubiKey:" }[a.method]
+          || "Two-step login code, from your authenticator app or the email Bitwarden just sent:",
+        h("input", { value: a.code, autocomplete: "one-time-code", inputmode: a.method === "3" ? null : "numeric",
+          "aria-label": "Two-step login code", disabled: busy, oninput: bind("code"), autofocus: true })) : null,
+      h("div", { class: "mrow" }, need ? h("button", { type: "button", class: "abtn ghost", disabled: busy, onclick: restart }, "Start again") : back,
+        need === "method" ? null : h("button", { type: "submit", class: "abtn main", disabled: busy }, icon("lock"),
+          need === "code" ? "Continue" : loggedIn ? "Unlock" : "Log in"))),
+    h("p", { class: "small" }, "Your master password goes from this window to the official Bitwarden CLI, through its environment. "
+      + "It stays in memory, is never written to disk or put on a command line, and is forgotten once the vault is open. "
+      + "To keep it away from this tool, choose In a terminal.")];
+}
+
+function renderAuthTerminal(st, loggedIn, busy, back) {
+  const open = async () => { try { await api("/api/unlock", {}); } catch (err) { toast(err.message); } ui.setupKey = ""; load(); };
+  return [
+    h("p", {}, loggedIn
+      ? "A terminal window opens. Type your master password there."
+      : "A terminal window opens. Bitwarden asks for your email, master password and two-step code there."),
+    h("p", { class: "small" }, "Only the official Bitwarden CLI reads what you type in that window. "
+      + "This tool never sees your master password: it gets back a session key, kept in memory and forgotten when you quit."),
+    st.unlockPending ? h("p", { class: "note info" }, "Waiting for the terminal window...") : null,
+    h("div", { class: "mrow" }, back,
+      h("button", { class: "abtn main", disabled: busy, autofocus: true, onclick: open },
+        icon("lock"), st.unlockPending ? "Open the window again" : loggedIn ? "Unlock in a terminal" : "Log in in a terminal"))];
 }
 
 function renderServerChoice(busy) {

@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import bw_dedupe  # noqa: E402
 import demo_vault  # noqa: E402
-from bwdedupe import bwcli, server, unlock, update, window  # noqa: E402
+from bwdedupe import bwcli, server, unlock, update, vault, window  # noqa: E402
 from bwdedupe.demo import DemoBw  # noqa: E402
 from bwdedupe.state import SessionError  # noqa: E402
 from bwdedupe.psl import registrable_domain  # noqa: E402
@@ -298,6 +298,51 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(app.step, "ready")
         self.assertTrue(app.session.unlocked)
         app.shutdown()
+
+    def test_welcome_unlocks_in_the_page(self):
+        app = self.setup_app()
+        app.choose("vault")
+        app.authenticate("", "wrong")
+        self.wait(app)
+        self.assertEqual(app.error, "Invalid master password.")
+        with mock.patch.dict(os.environ, {vault.PASSWORD_ENV: "leftover"}):
+            self.assertNotIn(vault.PASSWORD_ENV, vault.Bw(str(self.bw_exe)).env())
+        app.authenticate("", "master")
+        self.wait(app)
+        self.assertEqual((app.step, app.error), ("ready", ""))
+        self.assertTrue(app.session.unlocked)
+        app.shutdown()
+
+    def test_welcome_logs_in_with_two_step_code_in_the_page(self):
+        with mock.patch.dict(os.environ, {"FAKE_LOGGED_OUT": "1", "FAKE_TWO_FACTOR": "0,1"}):
+            app = self.setup_app()
+            app.choose("vault")
+            with self.assertRaises(SessionError):
+                app.authenticate("", "master")
+            for args, need in (((), "method"), (("1",), "code"), (("1", "000000"), "code")):
+                app.authenticate("jane@test", "master", *args)
+                self.wait(app)
+                self.assertEqual(app.setup_view()["authNeed"], need)
+            self.assertIn("invalid", app.error)
+            os.environ.pop("FAKE_LOGGED_OUT")
+            app.authenticate("jane@test", "master", "1", "123 456")
+            self.wait(app)
+        self.assertEqual((app.step, app.error, app.auth_need), ("ready", "", ""))
+        app.shutdown()
+
+    def test_new_device_code_falls_back_to_the_terminal(self):
+        with mock.patch.dict(os.environ, {"FAKE_LOGGED_OUT": "1", "FAKE_NEW_DEVICE": "1"}):
+            app = self.setup_app()
+            app.choose("vault")
+            app.authenticate("jane@test", "master")
+            self.wait(app)
+            self.assertEqual(app.auth_need, "code")
+            app.authenticate("jane@test", "master", "", "123456")
+            self.wait(app)
+        self.assertEqual(app.auth_need, "terminal")
+        self.assertIn("terminal", app.error)
+        app.choose("back")
+        self.assertEqual(app.setup_view()["authNeed"], "")
 
     def test_window_bridge(self):
         app = server.App(self.session(), str(self.bw_exe), lock_on_quit=False)

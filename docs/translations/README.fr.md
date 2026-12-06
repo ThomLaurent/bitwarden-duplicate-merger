@@ -35,7 +35,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 
 ## Garanties
 
-- **L'outil ne voit jamais ton mot de passe maître.** Tu le tapes dans une fenêtre de terminal où seule la CLI Bitwarden officielle le lit. L'outil récupère la clé de session renvoyée par `bw` et la garde en mémoire seulement.
+- **Ton mot de passe maître reste en mémoire.** Tape-le dans la page, qui le passe à la CLI Bitwarden officielle par son environnement, jamais sur le disque ni sur une ligne de commande. Ou garde-le complètement hors de l'outil : tape-le dans une fenêtre de terminal où seule la CLI le lit. Dans les deux cas, l'outil garde la clé de session renvoyée par `bw` en mémoire seulement.
 - **Aucun secret n'est écrit sur disque ni journalisé.** Mots de passe, clés TOTP, champs et notes sont comparés en mémoire. La page n'en affiche un que si tu cliques sur « show ».
 - **Rien ne change sans ta validation**, et seuls les groupes validés sont appliqués.
 - **Pas de plan périmé.** Juste avant chaque groupe, l'outil vérifie auprès de Bitwarden qu'aucun élément n'a changé depuis ta revue. Sinon le groupe est sauté et signalé.
@@ -55,7 +55,7 @@ Cet outil regroupe ces doublons, propose une fusion pour chaque groupe, te laiss
 2. Range-le dans un dossier à lui, par exemple un nouveau dossier `bw-dedupe` dans Documents. Tes décisions et rapports sont enregistrés à côté.
 3. Double-clique dessus. Si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires**, puis **Exécuter quand même** : le fichier n'est pas signé.
 4. L'outil s'ouvre dans sa propre fenêtre. Choisis **Try it on demo data** pour faire un tour sur un coffre fictif, ou **Use my Bitwarden vault**.
-5. La première fois, la page propose de télécharger l'outil en ligne de commande officiel de Bitwarden. Choisis ensuite ton serveur (bitwarden.com, bitwarden.eu ou le tien) et connecte-toi : une fenêtre de terminal s'ouvre, où Bitwarden demande ton e-mail, ton mot de passe maître et ton code de connexion en deux étapes.
+5. La première fois, la page propose de télécharger l'outil en ligne de commande officiel de Bitwarden. Choisis ensuite ton serveur (bitwarden.com, bitwarden.eu ou le tien) et connecte-toi avec ton e-mail, ton mot de passe maître et ton code de connexion en deux étapes, dans la page ou, si tu préfères, dans une fenêtre de terminal.
 
 Pour quitter, ferme la fenêtre ou utilise le bouton marche/arrêt en haut à droite. Sans le runtime Microsoft Edge WebView2 (présent dans Windows 10 et 11 sauf s'il a été retiré), l'outil s'ouvre dans ton navigateur et s'arrête tout seul quelques minutes après la fermeture de la page.
 

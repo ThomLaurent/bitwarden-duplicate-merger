@@ -42,7 +42,7 @@ User-facing docs: `README.md` (pitch, quick start) and `docs/USAGE.md` (full beh
 
 ## Invariants (do not break)
 
-1. No secret (master password, password, TOTP, field value, note content, passkey, session key) is written to disk, logged, printed, or put on a command line. The master password is typed in a terminal window and read by `bw` only (`unlock.py`); the tool never receives it, only the session key. The work file and reports hold ids, names, usernames, URIs, dates and decisions only. `/api/secret` is the only way the UI reads a secret, on explicit click. Attachments are never opened (`bw` would write them to disk).
+1. No secret (master password, password, TOTP, field value, note content, passkey, session key) is written to disk, logged, printed, or put on a command line. The master password is typed either in the page, then handed to `bw` through `--passwordenv` (the variable is set for that `bw` process only and the tool keeps no reference once the vault is open), or in a terminal window where `bw` alone reads it (`unlock.py`) and the tool only gets the session key back. The work file and reports hold ids, names, usernames, URIs, dates and decisions only. `/api/secret` is the only way the UI reads a secret, on explicit click. Attachments are never opened (`bw` would write them to disk).
 2. Payloads go to `bw edit` as base64 on stdin. The session key goes to `bw` through the `BW_SESSION` environment variable.
 3. Before applying a group, compare each item's `revisionDate` with `group["revisions"]`. Any difference: skip the group, mark it `stale`.
 4. Edit the kept item first; delete (trash) the others only if the edit succeeded and kept passkeys survived.

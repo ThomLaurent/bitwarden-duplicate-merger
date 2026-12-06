@@ -26,9 +26,11 @@ In its window, the page calls the tool directly through pywebview: no web server
 
 1. **Demo data or your vault.** The page always asks first, unless the tool was started with `--demo`.
 2. **Bitwarden CLI.** When `bw` is not found, the page offers to download it (see [Bitwarden CLI](#bitwarden-cli)).
-3. **Log in or unlock.** Logged out: pick where your account is in the page (bitwarden.com by default, bitwarden.eu, or your own server: the tool runs `bw config server`). Then **Log in in a terminal** (or **Unlock in a terminal** when logged in but locked) opens a terminal window running `bw login` or `bw unlock`. Bitwarden asks there for your email, master password, two-step login code and any new device check.
+3. **Log in or unlock.** Logged out: pick where your account is in the page (bitwarden.com by default, bitwarden.eu, or your own server: the tool runs `bw config server`). Then choose where to type your master password:
+   - **In this window** (default): type your email (when logged out) and master password in the page, which has a button to show the password, and paste works. The tool runs `bw login` or `bw unlock` with `--passwordenv`: the password goes to `bw` through that process's environment only, never to disk, a log or a command line, and the tool forgets it once the vault is open. When your account uses two-step login, the page asks for the code, and first for the method when you have several (authenticator app, email, YubiKey OTP). The CLI cannot take the code of a new device check from the page: when Bitwarden asks for one, log in in a terminal that once.
+   - **In a terminal**: **Log in in a terminal** (or **Unlock in a terminal**) opens a terminal window running `bw login` or `bw unlock`. Bitwarden asks there for your email, master password, two-step login code and any new device check. Only `bw` reads what you type in that window: the tool never receives the master password. The terminal window sends the session key back to the tool through a named pipe (Windows) or a Unix socket (macOS, Linux), never a network port, with a random key that both sides check. The terminal window then closes.
 
-Only `bw` reads what you type in that window: the tool never receives the master password. The terminal window sends the session key back to the tool through a named pipe (Windows) or a Unix socket (macOS, Linux), never a network port, with a random key that both sides check. The tool keeps the session key in memory only. The terminal window then closes.
+   The page remembers your choice. Either way, the tool keeps the session key in memory only.
 
 If `BW_SESSION` holds a valid session key, choosing your vault opens it directly.
 
