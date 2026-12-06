@@ -108,7 +108,7 @@ a.link:hover { text-decoration: underline; }
 .g .k .ico { width: 16px; height: 16px; }
 .g.conflict .k .ico, .g.stale .k .ico { color: var(--warn); }
 .g.failed .k .ico { color: var(--trash); }
-.g.validated .k, .g.applied .k { margin-right: -6px; padding: 3px 6px; border-radius: 999px; }
+.g.validated .k, .g.applied .k { width: 24px; height: 24px; margin-right: -4px; padding: 0; justify-content: center; align-self: center; border-radius: 50%; }
 .g.validated .k, .g.validated .k .ico { background: var(--keep); color: var(--panel); }
 .g.applied .k, .g.applied .k .ico { background: var(--done); color: var(--panel); }
 .g.applied .d { color: var(--muted); }
@@ -259,7 +259,6 @@ a.link:hover { text-decoration: underline; }
 .att .ico { color: var(--muted); width: 13px; height: 13px; }
 .ico.field { width: 16px; height: 16px; }
 .ico.field .ink { stroke: var(--panel); }
-.ico.field .ink-fill { fill: var(--panel); stroke: none; }
 .att small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 2px; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
 .att .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .att .sw[hidden] { display: none; }

@@ -81,7 +81,7 @@ The tool edits one login per merge and sends the others to the trash. It edits t
 
 Other actions:
 - **All logins** tab: select logins to group them by hand (for example `amazon.fr` and `amazon.com`), or rename them after their domain.
-- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next group to review, `/` search, `Ctrl+Z` undo, `Enter` or `Esc` to end a merge, `Esc` to close a note.
+- Shortcuts: `J` / `K` next / previous group, `V` validate and go to the next group to review, `/` search, `Ctrl+Z` undo, `Enter` or `Esc` to end a merge, `Esc` to close a note or a dialog.
 
 ## Apply
 

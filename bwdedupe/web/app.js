@@ -69,9 +69,9 @@ const P = {
   note: '<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/><path d="M9 12h7"/><path d="M9 15.5h7"/>',
   // Custom fields: a filled field box with a text cursor, the type drawn inside.
   fieldText: `${FIELD_BOX}<g class="ink"><path d="M5.5 9.2V8.5h8v.7"/><path d="M9.5 8.5v7"/><path d="M8 15.5h3"/></g>`,
-  fieldHidden: `${FIELD_BOX}<g class="ink-fill"><circle cx="5.8" cy="12" r="1.5"/><circle cx="9.5" cy="12" r="1.5"/><circle cx="13.2" cy="12" r="1.5"/></g>`,
+  fieldHidden: `${FIELD_BOX}<g class="ink"><path d="M4.6 12s1.8-3.2 4.9-3.2 4.9 3.2 4.9 3.2-1.8 3.2-4.9 3.2-4.9-3.2-4.9-3.2z"/><circle cx="9.5" cy="12" r="1.2"/><path d="M5.2 16.3 13.8 7.7"/></g>`,
   fieldCheckbox: `${FIELD_BOX}<g class="ink"><path d="m5.8 12.2 2.6 2.6 4.9-5.3"/></g>`,
-  fieldLinked: `${FIELD_BOX}<g class="ink"><path d="M8.4 13.9 7.3 15a1.8 1.8 0 0 1-2.6-2.6l1.8-1.8a1.8 1.8 0 0 1 2.6 0"/><path d="M10.6 10.1l1.1-1.1a1.8 1.8 0 0 1 2.6 2.6l-1.8 1.8a1.8 1.8 0 0 1-2.6 0"/></g>`,
+  fieldLinked: `${FIELD_BOX}<g class="ink"><path d="M10.6 9.2 11.4 8.4a1.9 1.9 0 0 1 2.7 2.7l-2.6 2.6a1.9 1.9 0 0 1-2.7 0"/><path d="M8.4 14.8 7.6 15.6a1.9 1.9 0 0 1-2.7-2.7l2.6-2.6a1.9 1.9 0 0 1 2.7 0"/></g>`,
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5"/><path d="m16 7 2.5 2.5"/><path d="m14 9 2 2"/>',
   warn: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
@@ -583,13 +583,13 @@ function columns(g) {
   return cols;
 }
 
-// One swatch for several colors: equal slices, split "/" for two, "Y" for three, "X" for four.
+// One swatch for several colors: equal slices, split "/" for two, "Y" for three, "X" for four; the first one top left.
 function pie(colors) {
   if (!Array.isArray(colors)) return colors;
   if (colors.length === 1) return colors[0];
   const step = 360 / colors.length;
   const stops = colors.map((c, n) => `${c} ${n * step}deg ${(n + 1) * step}deg`).join(", ");
-  return `conic-gradient(from ${colors.length % 2 ? 0 : 45}deg, ${stops})`;
+  return `conic-gradient(from ${(colors.length % 2 ? 0 : 45) - step}deg, ${stops})`;
 }
 
 function palette(keys) {
@@ -707,7 +707,7 @@ function renderGroup(g) {
     if (!ids.length) return null;
     const lines = ids.reduce((n, i) => n + (item(i).notesLines || 1), 0);
     return previewButton(`n:${owner}`, "note", plural(lines, "line"),
-      [...new Set(ids.map((i) => colors.notes.get(g.notesLabels[i])))],
+      [...new Set(newest(ids).map((i) => colors.notes.get(g.notesLabels[i])))],
       { kind: "notes", ids, title: ids.length > 1 ? "Merged notes" : "Note", sub: ids.length > 1 ? `${ids.length} notes` : item(ids[0]).name },
       null);
   }
@@ -731,7 +731,7 @@ function renderGroup(g) {
     const out = it.attachmentFiles.map((a, n) => previewButton(`a:${id}:${n}`, "clip", null, colors.atts.get(attKey(a)),
       { kind: "attachment", id, file: a, title: a.name, sub: `${a.size} · attached to ${it.name} (${day(it.revision)})` },
       `${a.name} (${a.size})`));
-    if (it.passkeys) out.unshift(h("span", { class: "att fld", title: "Passkey, stays on this login" }, icon("key")));
+    if (it.passkeys) out.unshift(h("span", { class: "att fld", title: "Passkey, stays on this login. The tool never reads passkeys, so it cannot be opened." }, icon("key")));
     return out;
   }
 
@@ -1463,6 +1463,9 @@ document.addEventListener("mouseout", (e) => { if (tipFor && !tipFor.contains(e.
 document.addEventListener("pointermove", (e) => { if (tipFor && !tipFor.contains(e.target)) hideTip(); }, true);
 
 document.addEventListener("keydown", (e) => {
+  // Escape leaves a dialog the way its secondary button does (Cancel, Close).
+  const leave = e.key === "Escape" && document.querySelector(".modal-bg .abtn.ghost");
+  if (leave) { e.preventDefault(); leave.click(); return; }
   if (!ui.state?.unlocked || ui.view !== "review" || document.querySelector(".modal-bg")) return;
   const sel = ui.selected && groupById(ui.selected);
   const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName);
