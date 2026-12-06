@@ -69,9 +69,9 @@ const P = {
   note: '<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/><path d="M9 12h7"/><path d="M9 15.5h7"/>',
   // Custom fields: a filled field box with a text cursor, the type drawn inside.
   fieldText: `${FIELD_BOX}<g class="ink"><path d="M5.5 9.2V8.5h8v.7"/><path d="M9.5 8.5v7"/><path d="M8 15.5h3"/></g>`,
-  fieldHidden: `${FIELD_BOX}<g class="ink"><path d="M4.6 12s1.8-3.2 4.9-3.2 4.9 3.2 4.9 3.2-1.8 3.2-4.9 3.2-4.9-3.2-4.9-3.2z"/><circle cx="9.5" cy="12" r="1.2"/><path d="M5.2 16.3 13.8 7.7"/></g>`,
+  fieldHidden: `${FIELD_BOX}<g class="ink"><path d="M7.6 11.2V9.9a1.9 1.9 0 0 1 3.8 0v1.3"/><rect class="fill" x="6.2" y="11.2" width="6.6" height="4.6" rx="1"/></g>`,
   fieldCheckbox: `${FIELD_BOX}<g class="ink"><path d="m5.8 12.2 2.6 2.6 4.9-5.3"/></g>`,
-  fieldLinked: `${FIELD_BOX}<g class="ink"><path d="M10.6 9.2 11.4 8.4a1.9 1.9 0 0 1 2.7 2.7l-2.6 2.6a1.9 1.9 0 0 1-2.7 0"/><path d="M8.4 14.8 7.6 15.6a1.9 1.9 0 0 1-2.7-2.7l2.6-2.6a1.9 1.9 0 0 1 2.7 0"/></g>`,
+  fieldLinked: `${FIELD_BOX}<g class="ink"><path d="M8.2 9.3H7.3a2.7 2.7 0 0 0 0 5.4h.9"/><path d="M10.8 9.3h.9a2.7 2.7 0 0 1 0 5.4h-.9"/><path d="M7.4 12h4.2"/></g>`,
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5"/><path d="m16 7 2.5 2.5"/><path d="m14 9 2 2"/>',
   warn: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
@@ -583,13 +583,16 @@ function columns(g) {
   return cols;
 }
 
-// One swatch for several colors: equal slices, split "/" for two, "Y" for three, "X" for four; the first one top left.
+// One swatch for several colors: equal slices, the first one top left for two, centered on top for three to five.
+// More would be too thin to tell apart: a rainbow, its tooltip lists them.
+const MAX_SLICES = 5;
 function pie(colors) {
   if (!Array.isArray(colors)) return colors;
   if (colors.length === 1) return colors[0];
+  if (colors.length > MAX_SLICES) return "conic-gradient(#e0473e, #e5a033, #d8cf3a, #4cb050, #3a9ad9, #7a5bd0, #c84bb0, #e0473e)";
   const step = 360 / colors.length;
   const stops = colors.map((c, n) => `${c} ${n * step}deg ${(n + 1) * step}deg`).join(", ");
-  return `conic-gradient(from ${(colors.length % 2 ? 0 : 45) - step}deg, ${stops})`;
+  return `conic-gradient(from ${colors.length === 2 ? -135 : -step / 2}deg, ${stops})`;
 }
 
 function palette(keys) {
@@ -706,10 +709,17 @@ function renderGroup(g) {
     ids = ids.filter((i) => g.notesLabels[i]);
     if (!ids.length) return null;
     const lines = ids.reduce((n, i) => n + (item(i).notesLines || 1), 0);
-    return previewButton(`n:${owner}`, "note", plural(lines, "line"),
-      [...new Set(newest(ids).map((i) => colors.notes.get(g.notesLabels[i])))],
+    const from = new Map();
+    for (const i of newest(ids)) {
+      const c = colors.notes.get(g.notesLabels[i]);
+      from.set(c, [...(from.get(c) || []), item(i).name]);
+    }
+    const many = from.size > MAX_SLICES;
+    const b = previewButton(`n:${owner}`, "note", plural(lines, "line"), [...from.keys()],
       { kind: "notes", ids, title: ids.length > 1 ? "Merged notes" : "Note", sub: ids.length > 1 ? `${ids.length} notes` : item(ids[0]).name },
-      null);
+      many ? `Notes of ${ids.length} logins` : null);
+    if (many) b.dataset.swatches = JSON.stringify([...from].map(([c, names]) => [c, names.join(", ")]));
+    return b;
   }
   function fieldButtons(ids) {
     const out = [];
@@ -1432,6 +1442,13 @@ document.addEventListener("mouseover", (e) => {
     if (cell) gtip.replaceChildren(...[...t.childNodes].map((n) => n.cloneNode(true)));
     else gtip.textContent = t.dataset.tip;
     if (t.dataset.note) gtip.append(h("div", { class: "tipnote" }, t.dataset.note));
+    if (t.dataset.swatches) {
+      for (const [c, name] of JSON.parse(t.dataset.swatches)) {
+        const sw = h("i", { class: "sw" });
+        sw.style.background = c;
+        gtip.append(h("div", { class: "tipsw" }, sw, name));
+      }
+    }
     gtip.classList.toggle("mono", t.classList.contains("uri-txt") || (!!t.dataset.full && !!t.closest(".uri")));
     gtip.classList.toggle("inplace", cell);
     const cs = getComputedStyle(t);

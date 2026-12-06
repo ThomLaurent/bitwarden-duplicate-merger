@@ -259,9 +259,12 @@ a.link:hover { text-decoration: underline; }
 .att .ico { color: var(--muted); width: 13px; height: 13px; }
 .ico.field { width: 16px; height: 16px; }
 .ico.field .ink { stroke: var(--panel); }
+.ico.field .ink .fill { fill: var(--panel); }
 .att small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 2px; max-width: 12em; overflow: hidden; text-overflow: ellipsis; }
 .att .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .att .sw[hidden] { display: none; }
+.stip .tipsw { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.stip .tipsw .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .c.other { gap: 6px; flex-wrap: nowrap; }
 
 /* Logins sent to the trash */
