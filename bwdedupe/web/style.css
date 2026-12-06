@@ -371,7 +371,14 @@ code { font-family: var(--mono); font-size: 12px; }
 .authf .pw input { padding-right: 40px; }
 .authf .pw .ibtn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); }
 .authf .code { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
-.authf .methods { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); }
+.methods { display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.methods .choice { display: flex; align-items: center; gap: 10px; padding: 14px 18px; color: var(--fg); }
+.whead { display: flex; align-items: center; gap: 6px; margin-left: -8px; }
+.more summary { cursor: pointer; width: max-content; font-size: 12px; color: var(--muted); }
+.more summary:hover { color: var(--fg); }
+.more p { margin: 6px 0 0; }
+.spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .authf .mrow { margin-top: 4px; }
 .servers { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .servers .own { display: flex; gap: 8px; flex: 1; min-width: 240px; }
